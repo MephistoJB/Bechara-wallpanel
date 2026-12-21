@@ -10,6 +10,7 @@ import signal
 import time
 import zipfile
 from functools import lru_cache
+from pathlib import Path
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, web
 from PIL import Image
@@ -18,9 +19,23 @@ from . import stream
 from .auth import Auth, allowed, digest, rpc
 from .storage import MB, ROOT, Store, archive, decode, optimize, require, unpack
 
+LOG = logging.getLogger(__name__)
+PREVIEW = """<!doctype html><meta charset="utf-8"><script>
+window.addEventListener("message", function(e) {
+  if(e.source!==window.parent || typeof e.data!=="string") return;
+  document.open();
+  document.write(e.data);
+  document.close();
+}, {once:true});
+</script>"""
+PREVIEW_CSP = (
+    "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' data:; "
+    "style-src 'unsafe-inline' data:; img-src data:; font-src data:; media-src data:; "
+    "frame-ancestors 'self'; base-uri 'none'; form-action 'none'; connect-src 'none'; frame-src 'none'"
+)
 INGRESS = "172.30.32.2"
 SUPERVISOR_WS = "ws://supervisor/core/websocket"
-ADMIN_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-src data:; connect-src 'self'; img-src data: 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
+ADMIN_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-src 'self'; connect-src 'self'; img-src data: 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
 DENIED = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; sandbox"
 
 
@@ -49,8 +64,8 @@ async def errors(request, handler):
         return web.json_response(
             {"error": "Dienst vorübergehend nicht erreichbar"}, status=503
         )
-    except Exception as exc:
-        logging.error("Request failed (%s)", type(exc).__name__)
+    except Exception as exc:  # noqa: BLE001 - prevent exception payloads entering access logs
+        LOG.error("Request failed (%s)", type(exc).__name__)
         return web.json_response({"error": "Interner Fehler"}, status=500)
 
 
@@ -146,7 +161,7 @@ class Server:
             await asyncio.sleep(15)
             active = {sid for sid, _ in self.clients.values()}
 
-            async def check(sid, s):
+            async def check(sid, s, active=active):
                 try:
                     if s["expires"] <= time.time():
                         await self.auth.revoke(sid)
@@ -156,7 +171,7 @@ class Server:
                     await self.disconnect(sid, 4403)
                 except web.HTTPUnauthorized:
                     await self.disconnect(sid, 4401)
-                except Exception:
+                except Exception:  # noqa: BLE001 - fail closed on every revalidation failure
                     await self.disconnect(sid, 1013)
 
             await asyncio.gather(
@@ -225,6 +240,12 @@ class Server:
                 return await self.catalog(api, users)
         if request.method == "POST":
             return await self.write(await request.json())
+        if path == "preview":
+            return web.Response(
+                text=PREVIEW,
+                content_type="text/html",
+                headers={"Content-Security-Policy": PREVIEW_CSP},
+            )
         if path in self.files:
             return web.Response(
                 body=self.files[path], content_type=mimetypes.guess_type(path)[0]
@@ -427,7 +448,7 @@ class Server:
 
 async def main():
     os.umask(0o077)
-    options = json.loads(open("/data/options.json").read())
+    options = json.loads(await asyncio.to_thread(Path("/data/options.json").read_text))
     store = Store("/data/wallpanel.sqlite3")
     stop = asyncio.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
@@ -443,7 +464,7 @@ async def main():
             await web.TCPSite(runner, "0.0.0.0", port).start()
             runners.append(runner)
         task = asyncio.create_task(server.monitor())
-        logging.warning("Wallpanel ready")
+        LOG.warning("Wallpanel ready")
         await stop.wait()
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)

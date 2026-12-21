@@ -63,7 +63,8 @@ def validate_files(files, shared=False):
 def validate(manifest, files):
     require(isinstance(manifest, dict))
     require(
-        ID.fullmatch(manifest["id"]) and manifest["id"] != "catalog", "ID unzulässig"
+        ID.fullmatch(manifest["id"]) and manifest["id"] not in ("catalog", "shared"),
+        "ID unzulässig",
     )
     require(
         isinstance(manifest["name"], str) and 0 < len(manifest["name"].strip()) <= 128
