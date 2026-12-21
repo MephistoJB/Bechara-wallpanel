@@ -1,0 +1,20 @@
+{
+  "time": "17:28",
+  "date": "Montag, 21. Dezember",
+  "weather": {
+    "state": "Sonnig",
+    "temperature": 15
+  },
+  "temp": "21,5 °C",
+  "humidity": "45",
+  "light": "on",
+  "window": "off",
+  "door": "off",
+  "person": "home",
+  "sonos": {
+    "state": "playing",
+    "media_title": "Gold",
+    "media_artist": "Beispiel",
+    "volume_level": 0.3
+  }
+}

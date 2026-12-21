@@ -1,0 +1,91 @@
+* { box-sizing: border-box }
+body {
+  margin: 0; padding: 0 3vw; background: #f2f1eb; color: #233531;
+  font: 1.8vw Arial, sans-serif; font-variant-numeric: tabular-nums;
+}
+header, h1, main, .column, .pair, .row, .track, .controls, .home, .climate,
+#light, .media { display: flex }
+header, h1, .row, .track, .controls { align-items: center }
+header { height: 12vh }
+h1 { margin: 0 auto 0 0; font-size: 2.3vw; letter-spacing: -.06em }
+h2 { margin: 0; font-size: 1.23vw; letter-spacing: .12em; text-transform: uppercase; color: #566a63 }
+svg {
+  width: 1.28em; height: 1.28em; stroke: currentColor; fill: none;
+  stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+}
+h1 svg, .row svg { margin-right: .64em }
+button, input { cursor: pointer; min-height: 44px; margin: 0 }
+button {
+  background: transparent; padding: 0; border: 0; color: inherit; font: inherit;
+  touch-action: manipulation;
+}
+button:active { opacity: .8 }
+:disabled { cursor: default }
+#connection, #feedback { font-size: 1.4vw; color: #943a1d }
+#feedback { margin-right: 2vw }
+#connection.online { color: #246651 }
+#connection:before {
+  display: inline-block; content: ''; width: .56em; height: .56em;
+  margin-right: .55em; background: currentColor; border-radius: 50%;
+}
+main, .pair { justify-content: space-between }
+.column, .home, .climate, #light, .media { flex-direction: column; justify-content: space-between }
+.column { width: 46.2vw; height: 83.5vh }
+section, #light { padding: 2.4vw; border-radius: 2vw; background: #fffefa; overflow: hidden }
+.hero, .home { height: 45vh }
+.hero { position: relative; background: #f9e5c4; color: #3a2b20 }
+.hero svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; stroke: none }
+.hero time, .hero div { position: relative }
+.hero time { font-size: 8.2vw; letter-spacing: -.065em; line-height: 1.05 }
+#date { margin: .4em 0; font-weight: bold }
+#weather { font-size: 1.54vw }
+.row { height: 26% }
+.row + .row { border-top: 1px solid #e0e6df }
+.row svg, .climate div, .meta span { color: #577168 }
+.row span { margin-left: auto; font-weight: bold }
+.row .open { color: #a6441d }
+.pair, .media { height: 36vh }
+.pair > * { width: 22.3vw }
+.climate strong { font-size: 4.1vw; letter-spacing: -.06em }
+.climate div { font-size: 1.55vw }
+#light { align-items: flex-start; background: #d7e3dc; text-align: left }
+#light[aria-pressed=true] { background: #f7c466 }
+#light svg { font-size: 2.9vw }
+#light span { margin-top: auto }
+#light strong { font-size: 2.7vw }
+.media { background: #243e39; color: #fffefa }
+.media h2, .meta span { color: #c4d9d2; font-size: 1.2vw }
+.art {
+  width: 16vh; height: 16vh; margin-right: 1.8vw; flex: none;
+  border-radius: 1vw; overflow: hidden; background: #49645c;
+}
+.art img { width: 100%; height: 100%; object-fit: cover }
+.meta { min-width: 0 }
+.meta > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.meta strong { margin: .35em 0 .22em; font-size: 2.25vw }
+.meta span { font-size: 1.67vw }
+.controls button {
+  width: 5vw; height: 5vw; min-width: 44px; border-radius: 50%;
+  flex: none; line-height: 0;
+}
+.controls button svg { fill: currentColor }
+#play { background: #fffefa; color: #243e39; margin: 0 .5vw }
+.controls :disabled { opacity: .5 }
+.speaker { flex: none; margin: 0 1vw 0 3vw }
+#volume { flex: 1; width: 0; min-width: 0; accent-color: #f7c466 }
+@media (max-aspect-ratio: 6/5) {
+  body { font-size: 3.5vw }
+  header { height: 15vw }
+  h1 { font-size: 4.3vw }
+  #connection, #feedback { font-size: 2.7vw }
+  main { display: block }
+  .column { width: 100%; height: auto }
+  .hero, .home, .pair, .media { height: 56vw; margin-bottom: 3vw }
+  section, #light { padding: 5vw; border-radius: 4vw }
+  .hero time { font-size: 15vw }
+  .pair > * { width: 45.5vw }
+  #weather, h2, .climate div, .media h2, .meta span { font-size: 3vw }
+  #light strong, #light svg, .meta strong { font-size: 5vw }
+  .climate strong { font-size: 8vw }
+  .art { width: 22vw; height: 22vw; margin-right: 4vw }
+}
