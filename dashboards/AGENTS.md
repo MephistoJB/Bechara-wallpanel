@@ -35,6 +35,8 @@ dashboards/eg-ku/
 
 Arbeite innerhalb dieses Ordners. Lege zusätzliche Quelldateien direkt neben `index.html` ab. Verwende für Notizen und Testmaterial bei Bedarf Unterordner außerhalb von `assets/`. Bewahre Originalbilder separat auf. Lege Ausgaben unter `generated/dashboards/<id>/` ab. Dieses Verzeichnis ist von Git ausgeschlossen. Screenshots, Archivdateien, Live-Exporte und Anmeldedaten gehören nicht in die Versionsverwaltung.
 
+Dieses Repository ist öffentlich. Nutze in versionierten Beispielen neutrale Entitäts-IDs und synthetische Daten. Halte reale Benutzer-IDs, private Bilder, Grundrisse und persönliche Gerätekonfigurationen außerhalb der Git-Historie. Verwende für private Arbeitskopien und das zugehörige Importpaket `generated/dashboards/<id>/`. Die installierte GitHub-App hat die ID `7b2c0a54_bechara_wallpanel`. Prüfe vor jedem Zugriff den aktuellen Status. Das Hochladen von Code zu GitHub veröffentlicht kein Dashboard in Home Assistant.
+
 ## Entwurf und Home Assistant
 
 - Priorisiere die wichtigsten Informationen und häufigen Handgriffe des jeweiligen Raums. Standard ist 1280 × 800 im Querformat, Zeitzone Europe/Berlin, Sprache Deutsch. Prüfe auch das Verhältnis bei 853 × 533 CSS-Pixeln. Bei Hochformat Maße tauschen. Nutze gut lesbare Kontraste, ruhige Farben, feste Fluchtlinien und mindestens 44 × 44 CSS-Pixel große Touchziele. Berücksichtige lange Namen, fehlende Cover und nicht verfügbare Werte.

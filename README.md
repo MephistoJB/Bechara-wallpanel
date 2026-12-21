@@ -6,11 +6,10 @@ Home-Assistant-App für individuell geschriebene HTML-Dashboards. Die Administra
 
 Vorausgesetzt sind Supervisor, eine unterstützte Core-Version mit PKCE, Ingress-Benutzer-ID und gefiltertem `subscribe_entities` sowie amd64 oder aarch64. Getesteter Versionsstand und Grenzen stehen im [Prüfbericht](docs/review.md).
 
-1. Für eine lokale Installation den **Inhalt** von `wallpanel/` vollständig in einen eigenen Ordner `/addons/bechara_wallpanel/` kopieren, etwa über die Samba-Freigabe `addons`. Der Ordner enthält unmittelbar `config.yaml` und `Dockerfile`. Das Projektverzeichnis mit lokalen Entwicklungsdateien bleibt auf dem Entwicklungsrechner.
-2. Unter Einstellungen → Apps den Store öffnen und über das Menü neu laden. Unter den lokalen Apps Bechara Wallpanel installieren. Der Supervisor baut das Image und lädt dafür das Basisimage und Python-Wheels. Für den laufenden Betrieb genügen Home Assistant und das lokale Netz.
-3. Alternativ unterstützt die Wurzel mit `repository.yaml` den Import als App-Repository, sobald der Quellstand in einem für den Supervisor lesbaren Git-Repository liegt. Ein leeres privates GitHub-Repository reicht dafür nicht.
-4. Über **Benutzeroberfläche öffnen** gelangst du nach dem Start in die Verwaltung. Optional die Seitenleiste aktivieren. Der Supervisor stellt diese Verknüpfung über Ingress bereit. Niemals eine URL mit einem Ingress-Sitzungspfad als Lesezeichen speichern.
-5. [Optionen](wallpanel/DOCS.md) prüfen, **Beim Booten starten** und **Watchdog** einschalten. Eine neue Dashboard-ID kann ohne Neubau angelegt werden. Eine zusätzliche Host-Zuordnung erfordert das Speichern der App-Optionen und einen App-Neustart.
+1. [Repository in Home Assistant hinzufügen](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FMephistoJB%2FBechara-wallpanel) oder unter **Einstellungen → Apps → App-Store → ⋮ → Repositories** die URL `https://github.com/MephistoJB/Bechara-wallpanel` eintragen.
+2. **Bechara Wallpanel** aus diesem Repository installieren. Der Supervisor baut das Image und lädt dafür das Basisimage und Python-Wheels. Für den laufenden Betrieb genügen Home Assistant und das lokale Netz. Beim Wechsel von einer lokalen Installation zuerst [Daten sichern und übertragen](docs/operations.md#wechsel-von-der-lokalen-installation).
+3. [Optionen](wallpanel/DOCS.md) prüfen, **Beim Booten starten** und **Watchdog** einschalten und die App starten. Eine neue Dashboard-ID kann ohne Neubau angelegt werden. Eine zusätzliche Host-Zuordnung erfordert das Speichern der App-Optionen und einen App-Neustart.
+4. Über **Benutzeroberfläche öffnen** gelangst du in die Verwaltung. Optional die Seitenleiste aktivieren. Der Supervisor stellt diese Verknüpfung über Ingress bereit. Niemals eine URL mit einem Ingress-Sitzungspfad als Lesezeichen speichern.
 
 ### Beispiel für einen vorhandenen TLS-Proxy
 

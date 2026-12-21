@@ -36,11 +36,21 @@ Der Einzelexport lässt den ersten ID-Ordner weg. Auch ein einzelnes Verzeichnis
 - Höchstens 256 Dateien und 16 MiB Nutzdaten pro Dashboard bzw. gemeinsamem Bestand. Einzeldateien bis 8 MiB, Quelltexte bis 1 MiB. ZIP-Import mit Store oder Deflate, maximal 2.048 Einträge und je 64 MiB komprimiert und entpackt. Größere Sammlungen einzeln exportieren und einlesen. Große Imports benötigen temporär mehr RAM durch JSON und Base64. Extraktion erfolgt ausschließlich im Speicher.
 - Der Export übernimmt weder Sitzung noch Versionshistorie, Aktivierung oder App-Optionen. Die öffentliche Dashboard-Adresse wird lokal konfiguriert.
 
+## Wechsel von der lokalen Installation
+
+Der Supervisor führt die lokale App und die GitHub-App als getrennte Installationen mit eigenen Datenbanken. Für die Repository-URL aus der [Installationsanleitung](../README.md#installation-unter-home-assistant-os) lautet die GitHub-ID `7b2c0a54_bechara_wallpanel`.
+
+1. Lokale App mit Home Assistant sichern. Optionen, Port, Freigaben, aktivierte und veröffentlichte Dashboards festhalten. Zusätzlich alle Entwürfe per ZIP sichern und veröffentlichte Dateien mit den Entwürfen vergleichen. Bei Abweichungen beide Stände sichern und separat übernehmen. Während der Übertragung keine weiteren Änderungen vornehmen.
+2. GitHub-App installieren und für die Vorbereitung den externen Port der neuen App leeren. Optionen übertragen. Über Ingress Dateien und Freigaben übernehmen, zuvor veröffentlichte Stände veröffentlichen und die Aktivierung abgleichen. Abweichende Entwürfe anschließend nur speichern. Ein frischer Bestand enthält bereits das Beispiel `fire`. Bei einem ZIP-Import die Deaktivierung und den Entzug von Sitzungen beachten.
+3. Neue App stoppen und den bisherigen Port eintragen. Autostart und Watchdog der lokalen App ausschalten, lokale App stoppen. GitHub-App mit den bisherigen Starteinstellungen starten. Nur eine der beiden Installationen darf den Dashboard-Port belegen.
+4. Über Ingress Freigaben und Dateien kontrollieren. Healthcheck, Anmeldung, Live-Daten und Abmelden an der bisherigen Dashboard-Adresse testen. Für die neue Installation eine eigene HA-Sicherung anlegen. Die lokale Sicherung und ihre Versionshistorie gehören weiterhin zur lokalen App.
+5. Um bei Problemen zurückzuwechseln, zuerst neue Änderungen sichern, die GitHub-App samt Autostart und Watchdog deaktivieren und stoppen. Anschließend die lokale App mit dem bisherigen Port und den ursprünglichen Starteinstellungen wieder starten.
+
 ## Änderungen und Updates
 
 Eine Änderung am HTML-Dashboard benötigt keinen App-Neubau. Der Dateistand wird beim Veröffentlichen als separates Live-Dokument gespeichert. Verbundene Referenzclients zeigen bei geänderten Dateien die Option zum Laden der neuen Version. Durch die URL des Dashboards wird jeweils der aktuelle Stand geholt. Nach regulären Statusmeldungen findet kein Neuladen statt.
 
-Bei lokalen App-Updates die geprüften Quellen im bestehenden App-Ordner aktualisieren und die neue Versionsnummer kontrollieren. Store neu laden, die App aktualisieren und Status, Watchdog, Anmeldung, Referenzdaten sowie Diagnose prüfen. Bei einer Repository-Installation verwendet man die reguläre Aktualisierung im App-Store. Vor dem Start werden Schemaänderungen anhand von SQLite user_version ausgeführt. Version 2 ergänzt den Index der Versionshistorie. Eine unbekannte neuere Datenbank wird abgelehnt. Zum Zurückrollen den zugehörigen Quellstand und die dazu passende Sicherung gemeinsam wiederherstellen.
+Für ein App-Update die Versionsnummer in `wallpanel/config.yaml` erhöhen und `wallpanel/CHANGELOG.md` ergänzen. Nach dem freigegebenen Push auf `main` den Store neu laden und die angebotene Version prüfen. Vor der Aktualisierung die GitHub-App sichern. Das Update über Home Assistant installieren. Status, Watchdog, Anmeldung, Referenzdaten und Diagnose prüfen. Vor dem Start werden Schemaänderungen anhand von SQLite user_version ausgeführt. Version 2 ergänzt den Index der Versionshistorie. Eine unbekannte neuere Datenbank wird abgelehnt. Zum Zurückrollen den zugehörigen Quellstand und die dazu passende Sicherung gemeinsam wiederherstellen.
 
 ## Fehler eingrenzen
 

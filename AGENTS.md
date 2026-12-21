@@ -56,7 +56,7 @@ node --test tests/client.test.cjs
 .venv/bin/python tools/benchmark.py --channel chrome --width 853 --height 533
 ```
 
-Der verifizierte Image-Build lief auf Home Assistant OS. Den Inhalt von `wallpanel/` in der Samba-Freigabe `addons` unter `bechara_wallpanel/` bereitstellen. Quellstand und installierte Version vor Änderungen abgleichen. Nach dem Neuladen des App-Stores mit `ha_get_app` prüfen. Für den lokalen Build über den Home-Assistant-MCP wurde `ha_manage_app(slug="local_bechara_wallpanel", action="rebuild")` verwendet. Bei neuer Versionsnummer `action="update"` verwenden. Beide Vorgänge können den Betrieb unterbrechen. Nach Abschluss Status, Healthcheck, Ingress und direkten Login verifizieren. Docker CLI ist auf noraserver nicht installiert. Details und Messgrenzen stehen unter [Prüfbericht](docs/review.md).
+Die produktive App kommt aus dem öffentlichen [GitHub-Repository](https://github.com/MephistoJB/Bechara-wallpanel). Der Supervisor baut das Image auf Home Assistant OS. Vor Änderungen `ha_get_app` für `7b2c0a54_bechara_wallpanel` prüfen. Für neue App-Versionen nach freigegebenem Push, Store-Aktualisierung und Sicherung `ha_manage_app(slug="7b2c0a54_bechara_wallpanel", action="update")` verwenden. Der Vorgang kann den Betrieb unterbrechen. Status, Healthcheck, Ingress und direkten Login verifizieren. Die lokale Installation `local_bechara_wallpanel` ist als Rückfall gestoppt. Beide verwenden denselben Port. Siehe [Betrieb](docs/operations.md) und [Prüfbericht](docs/review.md).
 
 ### Lokale Dashboard-Werkzeuge
 
