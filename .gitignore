@@ -1,0 +1,26 @@
+*.token
+*.key
+.DS_Store
+token.md
+github.token.md
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite
+*.sqlite3
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.pyright/
+.venv/
+node_modules/
+.next/
+dist/
+coverage/
+htmlcov/
+# Lokale Laufzeitdaten im Projektstamm
+/data/
+generated/
+*.tsbuildinfo
