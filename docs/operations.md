@@ -1,0 +1,56 @@
+# Betrieb, Import und Wiederherstellung
+
+## Speicherung und Backup
+
+Die App legt bei der ersten Ausführung /data/wallpanel.sqlite3 mit dem Referenz-Dashboard an. In einer gemeinsamen Transaktion werden Dokumente und deren vorherige Stände gespeichert. Eine Revisionsnummer verhindert das unbemerkte Überschreiben eines neueren Dashboard-Entwurfs. Für gemeinsame Dateien gilt der zuletzt gespeicherte Bestand. Daher nur eine Verwaltung gleichzeitig an gemeinsamen Dateien arbeiten lassen. Pro ID und für den gemeinsamen Ordner bleiben maximal 20 Vorgänger erhalten.
+
+Unter Einstellungen → System → Backups eine Sicherung einschließlich Bechara Wallpanel erstellen. Eine vollständige Sicherung umfasst den Datenbereich der installierten App. Bei Teilsicherungen die App ausdrücklich auswählen und die Sicherung auf einem getrennten Medium aufbewahren. Backup-Schlüssel getrennt sichern. Die Quelldateien einer lokalen App zusätzlich separat sichern. Vor riskanten Änderungen einen ZIP-Export erstellen.
+
+- Einzelnen Stand im Editor über **Versionen** wiederherstellen, Rechte überprüfen und Dateien veröffentlichen. Die vorherige Freigabekonfiguration wird bereits beim Wiederherstellen aktiv.
+- Bei versehentlicher Löschung den zuletzt exportierten Bestand importieren. Für eine vorhandene ID überschreibt ein Import den Entwurf und beendet aktive Sitzungen. Nach Prüfung veröffentlichen und aktivieren.
+- Bei Verlust der Datenbank über die HA-Wiederherstellung gezielt die App aus der Sicherung wiederherstellen. Das ersetzt deren aktuellen Datenbereich und kann frühere Sitzungen und Berechtigungen zurückbringen. Anschließend Sitzungen, Freigaben, Konfiguration und die Zuordnung der Hostnamen prüfen. Nicht mehr benötigte Sitzungen widerrufen.
+
+## Austauschformat
+
+Einzel- und Gesamtexporte sind normale ZIP-Dateien mit dem zuletzt **gespeicherten Entwurf**. Das Manifest enthält die Benutzer-IDs und Gerätefreigaben. Es gehört nicht in eine öffentlich geteilte Datei. Keine Sitzungen, Passwörter oder HA-Tokens ergänzen. Dateien aus externen Quellen vor dem Öffnen prüfen.
+
+```text
+fire/
+  manifest.json
+  index.html
+  style.css
+  dashboard.js
+  assets/
+    logo.webp
+kitchen/
+  manifest.json
+  index.html
+shared/
+  logo.webp
+```
+
+Der Einzelexport lässt den ersten ID-Ordner weg. Auch ein einzelnes Verzeichnis mit passender ID kann als Bestand importiert werden. Der Ordner shared ist immer auf oberster Ebene. Bei abweichenden gleichnamigen gemeinsamen Dateien wird der Import zurückgewiesen. Das Manifest ist UTF-8-JSON mit mindestens id, name, access und users. Ein vollständiges Beispiel steht in [manifest.json](../wallpanel/example/manifest.json). ID und Ordnername müssen übereinstimmen. Zugriff ist admins, selected oder all. users ordnet stabile HA-IDs den Rollen view oder control zu. Weitere Optionen sind description, timezone, width, height, entities und aggregates.
+
+- HTML, CSS und JS in UTF-8 liegen direkt im Dashboard-Verzeichnis. index.html ist Pflicht. Weitere Quellen sind optional.
+- Assets unter assets/ oder shared/ dürfen Unterverzeichnisse verwenden. Unterstützt sind PNG, JPEG, GIF, WebP, ICO, AVIF, SVG, WOFF, WOFF2, TTF, MP3, WAV und MP4 mit kleingeschriebener Endung. ASCII-Dateinamen mit Buchstaben, Ziffern, Bindestrich, Unterstrich und Punkten verwenden. Keine versteckten Dateien, absoluten Pfade, Symlinks oder übergeordneten Pfade.
+- Höchstens 256 Dateien und 16 MiB Nutzdaten pro Dashboard bzw. gemeinsamem Bestand. Einzeldateien bis 8 MiB, Quelltexte bis 1 MiB. ZIP-Import mit Store oder Deflate, maximal 2.048 Einträge und je 64 MiB komprimiert und entpackt. Größere Sammlungen einzeln exportieren und einlesen. Große Imports benötigen temporär mehr RAM durch JSON und Base64. Extraktion erfolgt ausschließlich im Speicher.
+- Der Export übernimmt weder Sitzung noch Versionshistorie, Aktivierung oder App-Optionen. Die öffentliche Dashboard-Adresse wird lokal konfiguriert.
+
+## Änderungen und Updates
+
+Eine Änderung am HTML-Dashboard benötigt keinen App-Neubau. Der Dateistand wird beim Veröffentlichen als separates Live-Dokument gespeichert. Verbundene Referenzclients zeigen bei geänderten Dateien die Option zum Laden der neuen Version. Durch die URL des Dashboards wird jeweils der aktuelle Stand geholt. Nach regulären Statusmeldungen findet kein Neuladen statt.
+
+Bei lokalen App-Updates die geprüften Quellen im bestehenden App-Ordner aktualisieren und die neue Versionsnummer kontrollieren. Store neu laden, die App aktualisieren und Status, Watchdog, Anmeldung, Referenzdaten sowie Diagnose prüfen. Bei einer Repository-Installation verwendet man die reguläre Aktualisierung im App-Store. Vor dem Start werden Schemaänderungen anhand von SQLite user_version ausgeführt. Version 2 ergänzt den Index der Versionshistorie. Eine unbekannte neuere Datenbank wird abgelehnt. Zum Zurückrollen den zugehörigen Quellstand und die dazu passende Sicherung gemeinsam wiederherstellen.
+
+## Fehler eingrenzen
+
+| Symptom | Prüfung |
+|---|---|
+| Verwaltung verweigert Zugriff | Über **Benutzeroberfläche öffnen** neu aufrufen. Aktives Administratorkonto, Ingress-ID, Erreichbarkeit von Core und Supervisor sowie die verwendete HA-Version prüfen. |
+| Dashboard nicht erreichbar | Bei 404 Host mit Port, Aktivierung, veröffentlichte Dateien und korrekte ID prüfen. Der Pfad endet mit einem Schrägstrich. |
+| Anmeldung wiederholt sich | Cookie-Speicherung, Uhrzeit, HTTPS, Erreichbarkeit von ha_url und ha_internal prüfen. Einen abgebrochenen Code-Flow über die Dashboard-Adresse neu beginnen. |
+| Zugriff nach Anmeldung verweigert | Modus, Benutzer-ID und Sperre in der Diagnose prüfen. Bei einer bewusst entzogenen Berechtigung bleiben auch vorhandene Sitzungen gesperrt. |
+| Daten veraltet | Unter Diagnose HA-Verbindung prüfen. Bei Proxybetrieb WebSocket-Upgrade und ausreichend lange Leerlaufzeit konfigurieren. |
+| Keine Cover oder Werte | Entitäts-ID, Leserechte, freigegebene Attribute und Verfügbarkeit in HA prüfen. Cover erfordern cover_version und ein geeignetes Bild vom HA-Medienproxy. |
+| Speichern abgelehnt | Bei paralleler Bearbeitung eigene Änderungen separat sichern und aktuelle Revision neu öffnen. Dateinamen, Größen, eindeutige Aliase und Parametergrenzen prüfen. |
+| Neustart schlägt fehl | App-Protokoll, eindeutige Hostnamen, HTTPS-Vorgaben, Plattenplatz und Schema prüfen. Zugriffstoken und private URLs nicht in Supportausgaben übernehmen. |

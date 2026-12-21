@@ -37,3 +37,19 @@ Bechara Wallpanel ist ein Home-Assistant-Add-on zur zentralen Verwaltung und Aus
 - Lege zu Beginn der Projektarbeit ein GitHub-Projekt für Bechara Wallpanel an. Für diese Ersteinrichtung darfst du GitHub auch direkt nutzen und die GitHub CLI (`gh`) bei Bedarf installieren und einrichten.
 - Verwende für die laufenden GitHub-Zugriffe den GitHub MCP.
 - Veröffentliche Änderungen auf GitHub nur auf ausdrückliche Anweisung.
+
+## Verifizierte Befehle und Betrieb
+
+Auf noraserver mit Python 3.13, Chrome und Node im Projektstamm geprüft.
+
+```sh
+uv venv --python 3.13
+uv pip install -r wallpanel/requirements.txt pytest pytest-asyncio playwright ruff
+CHROME=chrome .venv/bin/python -m pytest -q
+node --test tests/client.test.cjs
+.venv/bin/ruff check tests tools wallpanel
+.venv/bin/python tools/benchmark.py --channel chrome --screenshot /private/tmp/fire.png
+.venv/bin/python tools/benchmark.py --channel chrome --width 853 --height 533
+```
+
+Der verifizierte Image-Build lief auf Home Assistant OS. Den Inhalt von `wallpanel/` in der Samba-Freigabe `addons` unter `bechara_wallpanel/` bereitstellen. Quellstand und installierte Version vor Änderungen abgleichen. Nach dem Neuladen des App-Stores mit `ha_get_app` prüfen. Für den lokalen Build über den Home-Assistant-MCP wurde `ha_manage_app(slug="local_bechara_wallpanel", action="rebuild")` verwendet. Bei neuer Versionsnummer `action="update"` verwenden. Beide Vorgänge können den Betrieb unterbrechen. Nach Abschluss Status, Healthcheck, Ingress und direkten Login verifizieren. Docker CLI ist auf noraserver nicht installiert. Details und Messgrenzen stehen unter [Prüfbericht](docs/review.md).
