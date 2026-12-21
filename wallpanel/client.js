@@ -1,0 +1,91 @@
+/* Wallpanel v1. ES5, no polling or command replay. */
+(function (window) {
+  'use strict';
+  if (window.Wallpanel) return;
+  var listeners = Object.create(null), values = Object.create(null);
+  var statuses = [], acks = [], status = 'connecting', socket;
+  var delay = 1000, retry, stopped = false;
+  var url = window.location.href.split(/[?#]/)[0].replace(/^http/, 'ws').replace(/[^/]*$/, 'ws');
+
+  function notify(list, value) {
+    if (!list) return;
+    for (var i = 0, n = list.length; i < n; i++) {
+      try { list[i](value); } catch (e) { /* isolate dashboard callbacks */ }
+    }
+  }
+
+  function changeStatus(value) {
+    if (value === status) return;
+    status = value;
+    notify(statuses, value);
+  }
+
+  function receive(event) {
+    var msg;
+    try { msg = JSON.parse(event.data); } catch (e) { return; }
+    if (!msg) return;
+    if (msg.t === 'ack') return notify(acks, msg);
+    if (msg.t === 'status' && !msg.online) return changeStatus('offline');
+    if (msg.t !== 'init' && (msg.t !== 'state' || status !== 'online')) return;
+    if (!msg.s || typeof msg.s !== 'object') return;
+    var alias;
+    if (msg.t === 'init') {
+      for (alias in values) {
+        if (!Object.prototype.hasOwnProperty.call(msg.s, alias)) notify(listeners[alias], null);
+      }
+      values = Object.create(null);
+    }
+    for (alias in msg.s) {
+      values[alias] = msg.s[alias];
+      notify(listeners[alias], values[alias]);
+    }
+    if (msg.t === 'init') {
+      delay = 1000;
+      changeStatus('online');
+    }
+  }
+
+  function closed(event) {
+    socket = null;
+    var end = {4401:'expired', 4403:'revoked', 4410:'published'}[event.code];
+    if (end) stopped = true;
+    changeStatus(end || 'offline');
+    if (stopped) return;
+    retry = setTimeout(connect, delay + Math.random() * 500);
+    delay = Math.min(delay * 2, 60000);
+  }
+
+  function connect() {
+    if (stopped || socket) return;
+    clearTimeout(retry);
+    try { socket = new WebSocket(url); } catch (e) { return closed({}); }
+    socket.onmessage = receive;
+    socket.onclose = closed;
+  }
+
+  window.Wallpanel = {
+    subscribe: function (alias, fn) {
+      (listeners[alias] || (listeners[alias] = [])).push(fn);
+      if (alias in values) fn(values[alias]);
+    },
+    onStatus: function (fn) { statuses.push(fn); fn(status); },
+    onAck: function (fn) { acks.push(fn); },
+    action: function (id, params) {
+      if (status !== 'online' || !socket || socket.readyState !== 1) return false;
+      socket.send(JSON.stringify({t:'action', id:id, p:params}));
+      return true;
+    }
+  };
+  window.addEventListener('online', connect);
+  window.addEventListener('pageshow', connect);
+  window.addEventListener('pagehide', function () {
+    clearTimeout(retry);
+    if (socket) {
+      socket.onclose = socket.onmessage = null;
+      socket.close();
+      socket = null;
+      changeStatus('offline');
+    }
+  });
+  connect();
+}(window));

@@ -1,0 +1,136 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const source = fs.readFileSync('wallpanel/client.js', 'utf8');
+const example = fs.readFileSync('wallpanel/example/dashboard.js', 'utf8');
+function boot() {
+  const events = {}, sockets = [], timers = new Map(), elements = {};
+  const window = {
+    location:{href:'https://test.example/dashboard/abc/?x=1#test'},
+    addEventListener(name,fn){events[name]=fn;}
+  };
+  class WebSocket {
+    constructor(url) {
+      this.url=url;
+      this.readyState=1;
+      this.sent=[];
+      sockets.push(this);
+    }
+    send(data){ this.sent.push(JSON.parse(data)); }
+    frame(frame){this.onmessage({data:JSON.stringify(frame)});}
+    close(code){this.readyState=3; if(this.onclose) this.onclose({code});}
+  }
+  const document = {
+    getElementById(id) {
+      assert(!elements[id], 'cached element '+id);
+      return elements[id]={
+        setAttribute(k,v){this[k]=v;},getAttribute(k){return this[k];},
+        removeAttribute(k){delete this[k];}
+      };
+    }
+  };
+  const ctx=vm.createContext({
+    window, WebSocket, document,
+    setTimeout(fn,delay){timers.set(fn,delay);return fn;},
+    clearTimeout(id){timers.delete(id);}
+  });
+  vm.runInContext(source,ctx);
+  vm.runInContext(source,ctx);
+  return {events, sockets, timers, elements, panel:window.Wallpanel, ws:sockets[0],
+          load:()=>vm.runInContext(example,ctx)};
+}
+
+test('library and dashboard fit their source budgets',()=>{
+  assert(Buffer.byteLength(source)<10000);
+  const bytes=['wallpanel/client.js',...['index.html','style.css','dashboard.js']
+    .map(name=>'wallpanel/example/'+name)].reduce((n,path)=>n+fs.statSync(path).size,0);
+  assert(bytes<50000);
+});
+
+test('one socket, snapshot, delta, acknowledgement, stale data and reconnect',()=>{
+  const {panel,sockets,ws,timers,events}=boot();
+  const states=[], updates=[], replies=[];
+  panel.onStatus(v=>states.push(v));
+  panel.onAck(v=>replies.push(v.ok));
+  panel.subscribe('temp',()=>{throw new Error('test');});
+  panel.subscribe('temp',v=>updates.push(v));
+  assert.equal(ws.url,'wss://test.example/dashboard/abc/ws');
+  events.online(); events.pageshow();
+  assert.equal(sockets.length,1);
+  assert.equal(panel.action('play'),false);
+  ws.frame({t:'state',s:{temp:'stale'}});
+  ws.frame({t:'init',s:{temp:2}});
+  ws.frame({t:'state',s:{other:'x'}});
+  ws.frame({t:'state',s:{temp:3}});
+  let late;
+  panel.subscribe('temp',v=>{late=v;});
+  assert.equal(late,3);
+  assert(panel.action('volume',{volume_level:0.1}));
+  assert.deepEqual(ws.sent,[{t:'action',id:'volume',p:{volume_level:0.1}}]);
+  ws.frame({t:'ack',id:'volume',ok:false});
+  assert.deepEqual(replies,[false]);
+  ws.frame({t:'status',online:false});
+  assert.equal(panel.action('play'),false);
+  ws.frame({t:'init',s:{other:'x'}});
+  assert.equal(late,null);
+  assert.deepEqual(updates,[2,3,null]);
+  assert.equal(timers.size,0);
+  ws.close(1006);
+  for (const delay of [1000,2000,4000,8000,16000,32000,60000,60000]) {
+    assert.equal(timers.size,1);
+    const [[retry,ms]]=timers;
+    assert(ms>=delay && ms<delay+500);
+    retry();
+    assert.equal(timers.size,0);
+    sockets.at(-1).close(1006);
+  }
+  events.online();
+  const fresh=sockets.at(-1);
+  assert.equal(timers.size,0);
+  fresh.frame({t:'init',s:{temp:12}});
+  assert.equal(late,12);
+  assert.equal(fresh.sent.length,0);
+  assert.deepEqual(states,['connecting','online','offline','online','offline','online']);
+  events.pagehide();
+  assert.equal(fresh.readyState,3);
+  assert.equal(timers.size,0);
+});
+
+for (const [code,status] of [[4401,'expired'],[4403,'revoked'],[4410,'published']]) {
+  test('no automatic retry or command on '+status,()=>{
+    const {panel,ws,timers,events,sockets}=boot();
+    let last;
+    panel.onStatus(v=>last=v);
+    ws.frame({t:'init',s:{}});
+    ws.close(code);
+    events.online();
+    assert.equal(last,status);
+    assert.equal(sockets.length,1);
+    assert.equal(timers.size,0);
+    assert.equal(panel.action('foo'),false);
+  });
+}
+
+test('reference controls use granted aliases, display is text only, missing data disables controls',()=>{
+  const {load,ws,elements:e}=boot();
+  load();
+  const sonos = {state:'playing',media_title:'<p>Title</p>',volume_level:0.4,cover_version:'v1'};
+  ws.frame({t:'init',s:{light:'off',window:'on',sonos}});
+  assert.equal(e.window.textContent,'Offen');
+  assert.equal(e.light.disabled,false);
+  assert.equal(e.play.disabled,false);
+  assert.equal(e.title.textContent,'<p>Title</p>');
+  assert.equal(e.cover.src,'cover/sonos?v=v1');
+  e.volume.value='0.8';
+  e.volume.onchange();
+  e.light.onclick();
+  assert.deepEqual(ws.sent,[{t:'action',id:'volume',p:{volume_level:0.8}},{t:'action',id:'light_toggle'}]);
+  ws.frame({t:'ack',id:'volume',ok:false});
+  assert.equal(e.volume.value,0.4);
+  ws.frame({t:'state',s:{sonos:null,light:null}});
+  assert.equal(e.play.disabled,true);
+  assert.equal(e.light.disabled,true);
+  assert.equal(e.cover.hidden,true);
+});
