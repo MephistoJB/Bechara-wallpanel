@@ -1,0 +1,14 @@
+{
+  "id": "vorlage",
+  "name": "Wandanzeige",
+  "description": "",
+  "width": 1280,
+  "height": 800,
+  "timezone": "Europe/Berlin",
+  "access": "admins",
+  "users": {},
+  "entities": [
+    {"alias": "time", "entity": "wallpanel.clock", "read": true, "transform": "time"},
+    {"alias": "date", "entity": "wallpanel.clock", "read": true, "transform": "date"}
+  ]
+}

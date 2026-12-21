@@ -1,0 +1,9 @@
+* { box-sizing: border-box }
+body { margin: 0; padding: 0 5vw; background: #f5f3ec; color: #233832; font: 2.8vmin Arial, sans-serif }
+header { display: flex; justify-content: space-between; align-items: center; min-height: 15vh; border-bottom: 1px solid #c8d1c9 }
+h1 { margin: 0; font-size: 4vmin }
+button { min-height: 48px; background: transparent; color: #953f20; font: inherit; border: 0; padding: 0 }
+button.online { color: #146653 }
+main { padding-top: 16vh; text-align: center }
+time { font-size: 22vmin; font-weight: bold; font-variant-numeric: tabular-nums }
+p { margin: 1vh 0; font-size: 5vmin }
