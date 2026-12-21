@@ -78,3 +78,9 @@ code {font:13px/1.5 ui-monospace,monospace;color:#345355}
   main {padding-top:18px}
   .panel {padding:12px}
 }
+.sizes {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));font-size:13px;font-variant-numeric:tabular-nums;background:var(--paper);border-radius:8px;overflow:hidden}
+.sizes div {padding:8px 12px;display:grid;gap:2px;min-width:0}
+.sizes span {color:var(--muted)}
+.sizes div:last-child {color:#045c4c;background:var(--pale)}
+.sizes strong {white-space:nowrap}
+@media (max-width:530px),(min-width:951px) and (max-width:1080px) {.sizes {grid-template-columns:repeat(2,minmax(0,1fr))}}

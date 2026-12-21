@@ -321,7 +321,7 @@ function assets(shared) {
   for (const [key,data] of Object.entries(files)) {
     if (!key.startsWith(prefix)) continue;
     const path = shared?'shared/'+key:key;
-    const meta = muted(size(Math.floor(data.length*3/4)-(data.match(/=*$/)[0].length)));
+    const meta = muted(size(byteLength(data)));
     const block = panel(el('code','',path),meta);
     if (/\.(png|jpe?g|gif|webp|svg|ico|avif)$/i.test(key)) {
       const image = el('img','asset');
@@ -491,6 +491,42 @@ function entities() {
     })),groups),cards));
 }
 
+// The serialized draft is Base64 of the original bytes. Count padding without
+// decoding all files on every keystroke (UTF-8 characters can span several bytes).
+function byteLength(data) {
+  return data.length * 3 / 4 - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0);
+}
+const bytes = n => n.toLocaleString('de-DE') + ' B';
+function sourceSizes(sources, names) {
+  const meter = el('div','sizes');
+  meter.setAttribute('aria-label','Quelltextgrößen in UTF-8, unkomprimiert');
+  const groups = {html:'HTML',css:'CSS',js:'JS',total:'Gesamt'};
+  const values = {};
+  for (const [key,label] of Object.entries(groups)) {
+    const value = el('strong','');
+    value.dataset.size = key;
+    values[key] = value;
+    meter.append(el('div','',el('span','',label),value));
+  }
+  meter.title = 'Alle HTML-, CSS- und JS-Dateien des Entwurfs in UTF-8, ohne Assets und /client.js';
+  function refresh() {
+    const counts = {html:0,css:0,js:0,total:0};
+    for (const [i,name] of sources.entries()) {
+      const n = byteLength(doc.files[name]);
+      const text = name+' · '+bytes(n);
+      if (names.options[i].text !== text) names.options[i].text = text;
+      counts[name.split('.').pop()] += n;
+      counts.total += n;
+    }
+    for (const [key,value] of Object.entries(values)) {
+      const text = bytes(counts[key]);
+      if (value.textContent !== text) value.textContent = text;
+    }
+  }
+  refresh();
+  return {meter, refresh};
+}
+
 function codeView() {
   const sources = Object.keys(doc.files).filter(k=>/\.(html|css|js)$/.test(k));
   if (!sources.includes(currentFile)) currentFile = 'index.html';
@@ -547,7 +583,8 @@ function codeView() {
       editor.focus();
     }));
   }
-  const controls = panel(menu,tools,host,row(search,button('Weiter',find)),row(replacement,
+  const sizes = sourceSizes(sources,names);
+  const controls = panel(menu,sizes.meter,tools,host,row(search,button('Weiter',find)),row(replacement,
     button('Ersetzen',()=>{
       if (search.value && editor.getSelection()===search.value) editor.replaceSelection(replacement.value);
       find();
@@ -571,6 +608,7 @@ function codeView() {
   if (histories.has(currentFile)) editor.setHistory(histories.get(currentFile));
   editor.on('changes',cm=>{
     doc.files[currentFile]=encode(cm.getValue());
+    sizes.refresh();
     histories.set(currentFile,cm.getHistory());
     changed();
     clearTimeout(previewTimer);

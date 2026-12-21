@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 
 import pytest
 from playwright.async_api import async_playwright
@@ -30,6 +31,28 @@ async def test_ui(site):
         assert await preview.locator("body").evaluate("()=>!document.referrer")
         if os.environ.get("UI_SHOT"):
             await page.screenshot(path=os.environ["UI_SHOT"])
+        sizes = page.locator("[data-size]")
+        root = Path(__file__).parents[1] / "wallpanel/example"
+        lengths = [
+            (root / name).stat().st_size
+            for name in ("index.html", "style.css", "dashboard.js")
+        ]
+
+        def displayed(n):
+            return f"{n:,} B".replace(",", ".")
+
+        assert await sizes.all_text_contents() == list(
+            map(displayed, [*lengths, sum(lengths)])
+        )
+        assert (
+            await page.get_by_label("Datei", exact=True).locator("option").count() == 3
+        )
+        await page.locator(".CodeMirror").evaluate(
+            "el=>el.CodeMirror.replaceRange('ä€',{line:0,ch:0})"
+        )
+        assert await sizes.last.text_content() == displayed(sum(lengths) + 5)
+        await page.get_by_role("button", name="Rückgängig").click()
+        assert await sizes.last.text_content() == displayed(sum(lengths))
         for name in (
             "Entitäten & Aktionen",
             "Zugriffsberechtigungen",
