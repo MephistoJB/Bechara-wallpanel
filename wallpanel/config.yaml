@@ -1,0 +1,35 @@
+name: Bechara Wallpanel
+description: Individuelle HTML-Dashboards mit Home-Assistant-Anmeldung und Echtzeitdaten
+slug: bechara_wallpanel
+version: "1.0.0"
+url: https://github.com/MephistoJB/Bechara-wallpanel
+arch: [amd64, aarch64]
+startup: application
+boot: auto
+init: false
+homeassistant_api: true
+ingress: true
+ingress_port: 8099
+ingress_stream: true
+panel_admin: true
+panel_icon: mdi:tablet-dashboard
+panel_title: Bechara Wallpanel
+ports:
+  9128/tcp: 9128
+ports_description:
+  9128/tcp: Direkter Dashboard-Zugriff
+watchdog: http://[HOST]:9128/health
+options:
+  ha_internal: http://homeassistant:8123
+  ha_url: http://homeassistant.local:8123
+  allow_http: false
+  session_days: 90
+  dashboards: []
+schema:
+  ha_internal: url
+  ha_url: url
+  allow_http: bool
+  session_days: int(1,365)
+  dashboards:
+    - id: str
+      origin: url
