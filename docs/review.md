@@ -1,5 +1,7 @@
 # Prüfbericht vom 21. Dezember 2026
 
+Ergänzend liegt ein [Vergleich auf dem echten Fire HD 8 von 2017 mit Fully Kiosk Browser](fire-2017.md) vor.
+
 ## Installation und Funktionsnachweis
 
 Die lokale App `local_bechara_wallpanel` wurde über Supervisor unter Home Assistant OS 18.4 mit Core 2026.12.3 und Supervisor 2026.12.4 installiert, gebaut, mit Optionen versehen und auf 1.0.1 aktualisiert. Der auf der Freigabe zurückgelesene Quellstand stimmt mit dem Projektordner wallpanel überein. Supervisor meldete nach dem Neustart started, automatischen Start und aktivierten Watchdog. /health antwortete mit 200. Ein einzelner Supervisor-Messpunkt ergab 35.311.616 Byte App-Speicher. Er beschreibt keinen Langzeitverbrauch. Die Abhängigkeiten wurden separat als Linux-Wheels für Python 3.13 auf amd64 und aarch64 aufgelöst. Nur das tatsächlich installierte System wurde als Container gestartet.

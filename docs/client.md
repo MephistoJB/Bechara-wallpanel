@@ -74,7 +74,7 @@ Vor dem ersten Snapshot gilt `connecting`. Bei `offline` bleiben die letzten Wer
 | Chrome 159 auf macOS, 1280 × 800 CSS-Pixel | Lokaler Playwright-Test mit simulierten Zuständen bestanden, einschließlich einer Lichtaktion und 20 Änderungen. [Messwerte](benchmark.md) |
 | Fire HD 8 (2018), Fully, Fire OS 6 oder 7 | Zielgerät. Echte WebView-Version erfassen. Anmeldung, HTTPS/WSS, Wiederanlauf, Touchbedienung und 24 Stunden Laufzeit am Gerät offen. |
 | Ältere Android-WebViews, Chromium 60 und 74 | Statische Prüfung für Chrome 60 und 74 bestanden. ES5-Syntax, Flexbox ohne gap, Range, SVG und WebSockets geprüft. Login der installierten HA-Version gesondert prüfen. Kein bestätigter Mindeststand. |
-| Fire HD 8 (2017), Android 8.1.0, Fully 1.61.4, WebView 138 | Gerätedaten und 1280 × 800 per Fully abgefragt. Laufende Anzeige unverändert, kein App-Lauf am Gerät. |
+| Fire HD 8 (2017), Android 8.1.0, Fully 1.61.4, WebView 138 | [Gerätevergleich](fire-2017.md) mit drei Messpaaren. Anmeldung und Datenverbindung bestätigt. Einige SVG-Symbole fehlten im Screenshot. |
 | Aktuelles Android System WebView mit Fully | Kontrollgruppe. Gleiche Prüfungen wie auf Fire OS einschließlich Sitzungswiderruf und Aufwachen. |
 
 Die native Auflösung 1280 × 800 kann etwa 853 × 533 CSS-Pixeln entsprechen. Für einen Größenvergleich `--width 853 --height 533` im Benchmark verwenden. Die Referenz verwendet relative Spaltenbreiten und Höhen, mindestens 44 CSS-Pixel hohe Bedienelemente und eine gestapelte Ansicht auf schmalen Displays. Die Darstellung bleibt ohne Unterstützung für `accent-color` funktionsfähig. Ein geänderter User-Agent oder Viewport emuliert weder die WebView-Engine noch den Arbeitsspeicher des Fire HD.

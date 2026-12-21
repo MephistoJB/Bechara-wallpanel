@@ -1,5 +1,7 @@
 # Messverfahren und Performance-Review
 
+Ergänzend liegt ein [Vergleich auf dem echten Fire HD 8 von 2017 mit Fully Kiosk Browser](fire-2017.md) vor.
+
 ## Reproduzierbare lokale Prüfung
 
 Aus dem Projektstamm mit Python 3.13, aiohttp, Playwright, Chrome und Node.js ausführen. Für das von Playwright verwaltete Chromium nach `.venv/bin/playwright install chromium` den Parameter `--channel chrome` weglassen.
