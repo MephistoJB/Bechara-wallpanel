@@ -28,6 +28,10 @@ dashboards:
 
 Die Adressen sind Beispiele. `ha_internal` ist die Basis von Core im App-Netz, `ha_url` die im Browser erreichbare HA-Anmeldung. Alle Adressen ohne Pfad und ohne Zugangsdaten eintragen. Der Proxy muss den externen Host mit ggf. abweichendem Port erhalten und WebSocket-Upgrade erlauben. Die öffentliche URL lautet dann etwa `https://wohnzimmer.example.org/dashboard/fire/`. Ohne Zuordnung bleibt das Dashboard gesperrt. Details zu HTTP und zum sicheren Proxybetrieb stehen im [Sicherheitskonzept](docs/security.md).
 
+## Ein Dashboard im eigenen Thread erstellen
+
+Jede Anzeige hat einen eigenen Ordner unter [dashboards/](dashboards/). Für einen neuen Thread genügt der Auftrag „Erstelle nach dashboards/AGENTS.md ein Küchen-Dashboard mit Raumklima und Beleuchtung.“ Die [Dashboard-Anleitung](dashboards/AGENTS.md) enthält den vollständigen Ablauf vom leeren Ordner bis zur geprüften ZIP-Datei. Die [lokale Referenz](dashboards/fire/) verwendet Beispieldaten.
+
 ## Benutzung
 
 - [Dashboards erstellen, Berechtigungen vergeben und Assets verwalten](docs/admin.md)

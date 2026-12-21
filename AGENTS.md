@@ -4,6 +4,10 @@
 
 Bechara Wallpanel ist ein Home-Assistant-Add-on zur zentralen Verwaltung und Auslieferung individuell entwickelter HTML-Dashboards. Der [Projektauftrag](./Projektauftrag.md) ist die maßgebliche Spezifikation für Implementierung, Abnahme und Dokumentation. Bei Architekturentscheidungen hat die Ressourcenschonung des Dashboard-Clients Vorrang. Das primäre Zielgerät ist das Fire HD 8 (2018).
 
+## Einzelne Dashboards
+
+Bei jedem Auftrag zum Erstellen oder Bearbeiten eines Dashboards zuerst [dashboards/AGENTS.md](dashboards/AGENTS.md) lesen, auch wenn der Thread im Projektstamm startet. Pro Dashboard genau einen Ordner `dashboards/<id>/` führen. In bestehenden Ordnern zuerst die zugehörige README lesen. Die lokale Arbeit an einer Anzeige erfordert keinen Umbau der App. Die ausgelieferte Beispielquelle `wallpanel/example/` bleibt dabei unverändert.
+
 ## Arbeitsumgebung
 
 - Verwende den noraserver als primäre Arbeitsumgebung. Verwende den macserver ausschließlich nach ausdrücklicher Genehmigung.
@@ -53,3 +57,14 @@ node --test tests/client.test.cjs
 ```
 
 Der verifizierte Image-Build lief auf Home Assistant OS. Den Inhalt von `wallpanel/` in der Samba-Freigabe `addons` unter `bechara_wallpanel/` bereitstellen. Quellstand und installierte Version vor Änderungen abgleichen. Nach dem Neuladen des App-Stores mit `ha_get_app` prüfen. Für den lokalen Build über den Home-Assistant-MCP wurde `ha_manage_app(slug="local_bechara_wallpanel", action="rebuild")` verwendet. Bei neuer Versionsnummer `action="update"` verwenden. Beide Vorgänge können den Betrieb unterbrechen. Nach Abschluss Status, Healthcheck, Ingress und direkten Login verifizieren. Docker CLI ist auf noraserver nicht installiert. Details und Messgrenzen stehen unter [Prüfbericht](docs/review.md).
+
+### Lokale Dashboard-Werkzeuge
+
+Vom Projektstamm mit der vorhandenen Python-Umgebung ausführen. Für die einmalige Anlage `new` mit einer neuen ID und einem Namen verwenden. Die folgenden Prüfungen wurden mit der lokalen Referenz durchgeführt. Der Import wird ausschließlich im Speicher geprüft.
+
+```sh
+.venv/bin/python -m tools.dashboard check fire
+.venv/bin/python -m tools.dashboard preview fire
+.venv/bin/python -m tools.dashboard zip fire
+CHROME=chrome .venv/bin/python -m pytest -q tests/test_dashboard_tool.py
+```
