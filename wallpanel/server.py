@@ -23,15 +23,19 @@ LOG = logging.getLogger(__name__)
 PREVIEW = """<!doctype html><meta charset="utf-8"><script>
 window.addEventListener("message", function(e) {
   if(e.source!==window.parent || typeof e.data!=="string") return;
-  document.open();
-  document.write(e.data);
-  document.close();
+  if(!e.data.startsWith("data:text/html;base64,")) return;
+  const frame = document.createElement("iframe");
+  frame.setAttribute("sandbox","allow-scripts");
+  frame.referrerPolicy="no-referrer";
+  frame.style.cssText="position:fixed;inset:0;border:0;width:100%;height:100%";
+  frame.src=e.data;
+  document.body.appendChild(frame);
 }, {once:true});
-</script>"""
+</script><body></body>"""
 PREVIEW_CSP = (
     "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' data:; "
     "style-src 'unsafe-inline' data:; img-src data:; font-src data:; media-src data:; "
-    "frame-ancestors 'self'; base-uri 'none'; form-action 'none'; connect-src 'none'; frame-src 'none'"
+    "frame-ancestors 'self'; base-uri 'none'; form-action 'none'; connect-src 'none'; frame-src data:"
 )
 INGRESS = "172.30.32.2"
 SUPERVISOR_WS = "ws://supervisor/core/websocket"

@@ -1,0 +1,675 @@
+'use strict';
+// Build the admin DOM from text nodes. The only document accepting uploaded
+// markup is the opaque, sandboxed preview below.
+const $ = id => document.getElementById(id);
+const heading = $('heading'), tabs = $('tabs'), workspace = $('workspace');
+let overview, doc, catalog, active = '', dirty = false, busy = false, timer;
+let currentFile, editor, resize, previewTimer;
+const histories = new Map();
+
+function el(tag, className, ...children) {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.append(...children.filter(item => item != null));
+  return node;
+}
+const row = (...nodes) => el('div','row',...nodes);
+const spread = (...nodes) => el('div','spread',...nodes);
+const stack = (...nodes) => el('div','stack',...nodes);
+const panel = (...nodes) => el('section','panel stack',...nodes);
+const muted = text => el('p','muted',text);
+const title = text => el('h2','',text);
+const label = (name, node) => el('label','',name,node);
+const badge = (text, kind='') => el('span','badge '+kind,text);
+const date = value => value ? new Date(value * 1000).toLocaleString('de-DE') : '–';
+const size = n => n < 1024 ? n + ' B' : (n/1024).toFixed(1) + ' KB';
+const changed = () => { dirty = true; };
+const abandon = () => !dirty || confirm('Ungespeicherte Änderungen verwerfen?');
+function notify(message, error=false) {
+  clearTimeout(timer);
+  $('toast').className = error ? 'error' : '';
+  $('toast').textContent = message;
+  $('toast').hidden = false;
+  timer = setTimeout(() => { $('toast').hidden = true; }, error ? 8000 : 3500);
+}
+async function run(fn) {
+  if (busy) return;
+  busy = true;
+  try { await fn(); }
+  catch (error) { notify(error.message, true); }
+  finally { busy = false; }
+}
+function button(name, fn, style='') {
+  const node = el('button',style,name);
+  node.onclick = () => run(fn);
+  return node;
+}
+function download(name, url) {
+  const link = el('a','button',name);
+  link.href = url;
+  link.download = '';
+  return link;
+}
+function input(value, update, type='text') {
+  const node = el('input','');
+  node.type = type;
+  node.value = value ?? '';
+  node.oninput = () => update(type === 'number' ? node.valueAsNumber : node.value);
+  return node;
+}
+function choose(options, value, update) {
+  const node = el('select','');
+  for (const [id,name] of Object.entries(options)) node.add(new Option(name,id));
+  node.value = value;
+  node.onchange = () => update(node.value);
+  return node;
+}
+function check(name, value, update) {
+  const node = el('input','');
+  node.type = 'checkbox';
+  node.checked = !!value;
+  node.onchange = () => update(node.checked);
+  return el('label','check',node,name);
+}
+function table(headers, rows) {
+  if (!rows.length) return muted('Keine Einträge vorhanden.');
+  const tr = (tag, cells) => el('tr','', ...cells.map(c => el(tag,'',c)));
+  return el('div','scroll',el('table','',el('thead','',tr('th',headers)),el('tbody','',...rows.map(r => tr('td',r)))));
+}
+function encode(text) {
+  const bytes = new TextEncoder().encode(text);
+  let str = '';
+  for (let i=0; i<bytes.length; i+=8192) str += String.fromCharCode(...bytes.subarray(i,i+8192));
+  return btoa(str);
+}
+const decode = data => new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(data), c => c.charCodeAt(0)));
+async function api(path='', payload) {
+  const result = await fetch('api'+path, payload ? {
+    method:'POST', headers:{'Content-Type':'application/json','X-Wallpanel':'1'},body:JSON.stringify(payload)
+  } : {cache:'no-store'});
+  const data = await result.json().catch(() => null);
+  if (!result.ok || !data || data.error) throw Error(data?.error || 'Ingress nicht erreichbar oder Zugriff verweigert ('+result.status+').');
+  return data;
+}
+const post = (op, args) => api('', {op,...args});
+function upload(name, accept, limit, handler, multiple=false) {
+  return button(name, () => {
+    const file = el('input','');
+    Object.assign(file, {type:'file',accept,multiple});
+    file.onchange = () => run(async () => {
+      for (const item of file.files) {
+        if (item.size > limit*1024*1024) throw Error('Datei größer als '+limit+' MiB.');
+        const data = await new Promise((resolve,reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(Error('Lesefehler'));
+          reader.onload = () => resolve(reader.result.split(',')[1]);
+          reader.readAsDataURL(item);
+        });
+        await handler(item.name,data);
+      }
+    });
+    file.click();
+  });
+}
+function clearView() {
+  clearTimeout(previewTimer);
+  resize?.disconnect();
+  editor = null;
+  heading.replaceChildren();
+  tabs.replaceChildren();
+  workspace.replaceChildren();
+}
+async function refresh() {
+  try {
+    overview = await api();
+    $('status').replaceChildren(badge(overview.ha ? 'HA verbunden' : 'HA getrennt', overview.ha ? 'good' : 'warn'));
+  } catch (error) {
+    $('status').replaceChildren(badge('HA getrennt','warn'));
+    throw error;
+  }
+}
+const pages = {boards:'Dashboards',shared:'Gemeinsame Assets',diagnostics:'Diagnose'};
+function navigation(key) {
+  $('nav').replaceChildren(...Object.entries(pages).map(([id,name]) =>
+    button(name, () => visit(id), id === key ? 'active' : '')));
+}
+async function visit(key='boards', force=false) {
+  if (!force && !abandon()) return;
+  await refresh();
+  clearView();
+  dirty = false;
+  doc = null;
+  active = key;
+  navigation(key);
+  heading.append(spread(el('h1','',pages[key]),button('Aktualisieren',() => visit(key))));
+  if (key === 'boards') boards();
+  if (key === 'shared') assets(true);
+  if (key === 'diagnostics') await diagnostics();
+}
+async function mutate(op, payload, key='boards') {
+  await post(op,payload);
+  await visit(key,true);
+}
+async function copy(value) {
+  try { await navigator.clipboard.writeText(value); notify('Kopiert'); }
+  catch { prompt('Zum Kopieren markieren',value); }
+}
+function boards() {
+  heading.replaceChildren(spread(el('h1','','Dashboards'),row(
+    upload('ZIP importieren','.zip',64,(_,data) => {
+      if (confirm('Gleichnamige IDs werden überschrieben. Importierte Dashboards werden deaktiviert. Fortfahren?')) return mutate('import',{data});
+    }), download('Alle exportieren','export'),button('+ Neues Dashboard',() => openBoard(), 'primary'))));
+  const grid = el('div','tiles');
+  for (const d of overview.dashboards) {
+    const tools = row(button('Bearbeiten',() => openBoard(d.id),'primary'),
+      button('Vorschau',() => openBoard(d.id,'preview')),download('ZIP','export/'+d.id));
+    if (d.url) tools.append(button('URL kopieren',() => copy(d.url)));
+    grid.append(panel(
+      spread(badge(!d.enabled ? 'Deaktiviert' : d.published ? 'Veröffentlicht' : 'Entwurf',!d.enabled ? '' : d.published ? 'good' : 'warn'),
+        muted(d.clients+' verbunden')),
+      stack(title(d.name),el('code','',d.url || d.id+' · Origin in App-Konfiguration ergänzen')),
+      muted('Geändert am '+date(d.updated)),tools,
+      el('div','row divider',
+        button('Duplizieren',() => {
+          const target = prompt('Neue eindeutige ID',d.id+'-kopie');
+          if (target) return mutate('duplicate',{id:d.id,target});
+        },'plain'),
+        button(d.enabled ? 'Deaktivieren':'Aktivieren',() => mutate('enable',{id:d.id,enabled:!d.enabled}),'plain'),
+        button('Löschen',() => {
+          if (confirm('Dashboard „'+d.name+'“ löschen? Vorher ggf. ZIP exportieren.')) return mutate('delete',{id:d.id});
+        },'danger plain'))));
+  }
+  workspace.append(grid);
+  if (!overview.dashboards.length) workspace.append(panel(title('Erstes Dashboard erstellen'),muted('Lege ein neues Dashboard an oder importiere ein ZIP-Archiv.')));
+}
+async function loadCatalog() {
+  catalog = {entities:[],users:[]};
+  try { catalog = await api('/catalog'); }
+  catch { notify('HA-Katalog nicht verfügbar. IDs können manuell eingetragen werden.',true); }
+  catalog.entities.unshift({entity:'wallpanel.clock',name:'Serveruhr',attributes:[]});
+}
+async function diagnostics() {
+  await loadCatalog();
+  const user = id => catalog.users.find(u => u.id === id)?.name || id;
+  workspace.append(stack(
+    panel(title('Aktive Verbindungen'),table(['Dashboard','Benutzer','HA','Browser','Verbunden','Letzte Aktivität','Nachrichten','Daten','Reconnects','Fehler'],
+      overview.clients.map(c => [c.dashboard,user(c.user),badge(c.online?'Online':'Offline',c.online?'good':'warn'),c.agent,date(c.connected),date(c.last),c.messages,size(c.bytes),c.reconnects,c.errors]))),
+    panel(title('Sitzungen'),table(['Dashboard','Benutzer','Status','Gültig bis','Verwalten'],overview.sessions.map(s => [
+      s.dashboard,user(s.user),s.blocked?'Gesperrt':s.expires*1000>Date.now()?'Aktiv':'Abgelaufen',date(s.expires),
+      row(button(s.blocked?'Entsperren':'Sperren',() => mutate('block',{id:s.id,blocked:!s.blocked},'diagnostics')),
+        button('Widerrufen',() => {
+          if (confirm('Sitzung widerrufen? Danach ist eine neue Anmeldung nötig.')) return mutate('revoke',{id:s.id},'diagnostics');
+        },'danger'))])))));
+}
+
+const sections = {code:'Code',preview:'Vorschau',assets:'Assets',entities:'Entitäten & Aktionen',access:'Zugriffsberechtigungen',settings:'Einstellungen',versions:'Versionen'};
+const starter = '<!doctype html>\n<html lang="de">\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <link rel="stylesheet" href="style.css">\n  <script defer src="/client.js"></script>\n  <script defer src="dashboard.js"></script>\n</head>\n<body>\n  <h1>Mein Dashboard</h1>\n</body>\n</html>';
+async function openBoard(id, section) {
+  if (id) doc = await api('/'+id);
+  else doc = {manifest:{id:'',name:'',description:'',width:1280,height:800,access:'admins',users:{},entities:[]},
+    revision:0,versions:[],files:{'index.html':encode(starter),'style.css':encode('body { font: 20px system-ui; }\n'),'dashboard.js':''}};
+  doc.manifest.entities ??= [];
+  histories.clear();
+  currentFile = 'index.html';
+  dirty = !id;
+  catalog = null;
+  await show(section || (id ? 'code':'settings'));
+}
+async function save(publish) {
+  const {manifest,files,revision} = doc;
+  if (!manifest.name.trim() || !/^[a-z][a-z0-9-]{0,47}$/.test(manifest.id)) {
+    await show('settings');
+    throw Error('Name und gültige ID eintragen.');
+  }
+  workspace.inert = true;
+  try {
+    await post('save',{manifest,files,revision,publish});
+    dirty = false;
+    await refresh();
+    await openBoard(manifest.id,active);
+    notify(publish ? 'Veröffentlicht' : 'Gespeichert');
+  } finally { workspace.inert = false; }
+}
+async function show(section) {
+  if (['access','entities'].includes(section) && !catalog) await loadCatalog();
+  clearView();
+  active = section;
+  const m = doc.manifest;
+  const board = doc.revision && overview.dashboards.find(d => d.id === m.id);
+  heading.append(spread(row(button('‹ Übersicht',() => visit()),el('h1','',m.name || 'Neues Dashboard'),
+    !board?.enabled && board ? badge('Deaktiviert','warn') : null),row(
+      button('Speichern',() => save(false)),button('Veröffentlichen',() => save(true),'primary'))),
+      muted('Berechtigungen und Entitäten gelten sofort beim Speichern. Dateien werden erst mit der Veröffentlichung live.'));
+  tabs.append(...Object.entries(sections).map(([id,name]) => button(name,() => show(id),active === id ? 'active':'')));
+  if (section === 'settings') {
+    const set = key => value => { m[key] = value; changed(); };
+    const id = input(m.id,set('id'));
+    id.disabled = !!doc.revision;
+    const desc = el('textarea','');
+    desc.value = m.description || '';
+    desc.oninput = () => set('description')(desc.value);
+    const enabled = board ? button(board.enabled?'Dashboard deaktivieren':'Dashboard aktivieren',async () => {
+      if (!abandon()) return;
+      await post('enable',{id:board.id,enabled:!board.enabled});
+      await refresh();
+      await openBoard(m.id,'settings');
+    }) : null;
+    workspace.append(panel(title('Dashboard-Profil'),
+      el('div','grid',label('Name',input(m.name,set('name'))),label('ID · a–z, 0–9 und Bindestrich, beginnt mit Buchstabe',id)),
+      label('Beschreibung',desc),muted(board?.url || 'Für den Direktzugriff eine eigene Origin in den App-Optionen konfigurieren.'),
+      row(label('Breite (px)',input(m.width || 1280,set('width'),'number')),label('Höhe (px)',input(m.height || 800,set('height'),'number')),
+        button('Drehen',() => { [m.width,m.height] = [m.height || 800,m.width || 1280]; changed(); return show('settings'); }),
+        label('Zeitzone',input(m.timezone || 'Europe/Berlin',set('timezone')))),
+      enabled ? row(enabled) : null));
+  } else if (section === 'versions') workspace.append(versions(false));
+  else if (section === 'assets') assets(false);
+  else if (section === 'access') permissions();
+  else if (section === 'entities') entities();
+  else if (section === 'preview') workspace.append(preview(true));
+  else codeView();
+}
+function versions(shared) {
+  const items = shared ? overview.sharedVersions : doc.versions;
+  return panel(title('Frühere Versionen'),table(['Version','Stand',''],items.map(v => [v.id,date(v.updated),
+    button('Wiederherstellen',async () => {
+      if (!confirm(shared ? 'Gemeinsame Dateien sofort für alle Dashboards ersetzen?' :
+        'Entwurf ersetzen und alte Berechtigungen sofort übernehmen?')) return;
+      await post('restore',{id:shared?'@':doc.manifest.id,version:v.id});
+      if (shared) await visit('shared',true);
+      else await openBoard(doc.manifest.id);
+    })])));
+}
+function permissions() {
+  const m = doc.manifest, roles = m.users;
+  const users = new Map(catalog.users.map(user => [user.id,user]));
+  for (const id of Object.keys(roles)) if (!users.has(id)) users.set(id,{id,name:'Nicht im Katalog'});
+  const render = () => { changed(); permissions(); };
+  const id = input('',()=>{});
+  id.placeholder = 'Home-Assistant-Benutzer-ID';
+  workspace.replaceChildren(panel(title('Zugriffsberechtigungen'),
+    label('Zugriff für',choose({admins:'Nur Administratoren',all:'Alle angemeldeten Benutzer',selected:'Nur ausgewählte Benutzer'},m.access,v => { m.access = v; render(); })),
+    muted('Ohne explizite Steuerfreigabe gilt Lesezugriff. Auch für Administratoren werden nur einzeln erlaubte Aktionen ausgeführt.'),
+    table(['Benutzer','HA-ID','Rolle'],Array.from(users.values()).map(u => [
+      u.name+(u.admin?' · Admin':''),el('code','',u.id),
+      choose({ '':m.access==='selected'?'Kein Zugriff':'Standard',view:'Nur ansehen',control:'Steuern'},roles[u.id] || '',v => {
+        if (v) roles[u.id] = v;
+        else delete roles[u.id];
+        changed();
+      })])),
+    row(id,button('ID ergänzen',() => {
+      if (!/^[0-9a-f]{32}$/.test(id.value)) throw Error('32-stellige Benutzer-ID aus HA verwenden.');
+      roles[id.value] ??= 'view';
+      render();
+    }))));
+}
+const assetTypes = '.png,.jpg,.jpeg,.webp,.gif,.ico,.avif,.woff,.woff2,.ttf,.mp3,.wav,.mp4,.svg';
+function assets(shared) {
+  const files = shared ? overview.shared : doc.files;
+  const prefix = shared ? '' : 'assets/';
+  const grid = el('div','tiles');
+  const rerender = () => { changed(); assets(shared); };
+  function add(name,data) {
+    if (!name || name.includes('..') || !/^[a-zA-Z0-9_-][a-zA-Z0-9_./-]*$/.test(name)) throw Error('Ungültiger Dateiname');
+    const key = prefix+name;
+    if (Object.hasOwn(files,key) && !confirm(key+' ersetzen?')) return;
+    files[key] = data;
+    rerender();
+  }
+  const header = spread(title(shared?'Für alle Dashboards':'Lokale Dateien'),
+    row(upload('Hochladen',assetTypes,8,add,true),
+      shared ? button('Für alle speichern',() => mutate('shared',{files},'shared'),'primary') : null));
+  for (const [key,data] of Object.entries(files)) {
+    if (!key.startsWith(prefix)) continue;
+    const path = shared?'shared/'+key:key;
+    const meta = muted(size(Math.floor(data.length*3/4)-(data.match(/=*$/)[0].length)));
+    const block = panel(el('code','',path),meta);
+    if (/\.(png|jpe?g|gif|webp|svg|ico|avif)$/i.test(key)) {
+      const image = el('img','asset');
+      image.alt = key;
+      image.loading = 'lazy';
+      image.onload = () => { meta.append(' · '+image.naturalWidth+' × '+image.naturalHeight+' px'); };
+      image.src = dataURL(key,data);
+      block.prepend(image);
+    }
+    block.append(row(button('Pfad kopieren',() => copy(path)),button('Umbenennen',() => {
+      const target = prompt('Dateiname ohne Ordnerpräfix',key.slice(prefix.length));
+      if (!target || target === key.slice(prefix.length)) return;
+      if (Object.hasOwn(files,prefix+target)) throw Error('Datei existiert bereits.');
+      add(target,data);
+      delete files[key];
+      rerender();
+    }),button('Löschen',() => { if (confirm(path+' entfernen?')) { delete files[key]; rerender(); } },'danger')));
+    if (/\.(png|jpe?g|gif|webp)$/i.test(key)) {
+      const w = input(640,()=>{},'number'), h = input(400,()=>{},'number');
+      block.append(row(label('Max. Breite',w),label('Max. Höhe',h),button('WebP-Kopie',async () => {
+        const result = await post('optimize',{data,width:w.valueAsNumber,height:h.valueAsNumber});
+        add(key.slice(prefix.length).replace(/\.[^.]+$/,'-'+w.value+'x'+h.value+'.webp'),result.data);
+      })));
+    }
+    grid.append(block);
+  }
+  workspace.replaceChildren(stack(header,muted('Maximal 8 MiB je Datei, 16 MiB insgesamt. '+(shared?'Änderungen werden beim Speichern sofort wirksam.':'Pfade nach dem Umbenennen im Code anpassen.')),
+    grid,shared?versions(true):null));
+}
+
+const toggles = ['toggle','turn_on','turn_off'];
+const services = {
+  switch:toggles,fan:toggles,input_boolean:toggles,light:toggles,
+  climate:['set_temperature'],cover:['open_cover','close_cover','stop_cover','set_cover_position'],
+  media_player:['media_play_pause','media_play','media_pause','media_next_track','media_previous_track','volume_up','volume_down','volume_set']
+};
+const limits = {turn_on:['brightness',0,255],set_temperature:['temperature',5,35],set_cover_position:['position',0,100],volume_set:['volume_level',0,1]};
+const transforms = {raw:'Zustand',temperature:'Temperatur',number:'Zahl',weather:'Wetter',calendar:'Kalender',media:'Medien',history:'Historie',time:'Uhrzeit',date:'Datum'};
+function entities() {
+  const m = doc.manifest;
+  const list = el('div','list'), cards = stack(), groups = stack();
+  function add(entity) {
+    if (!/^[a-z][a-z0-9_]*\.[a-z0-9_]+$/.test(entity)) throw Error('Gültige Entitäts-ID eingeben.');
+    const alias = ('e_'+entity.split('.')[1]).slice(0,55);
+    let next = alias, i=1;
+    while (m.entities.some(e=>e.alias===next)) next=alias+'_'+i++;
+    const entry = {entity,alias:next,read:true,control:false,actions:[],attributes:[],transform:entity==='wallpanel.clock'?'time':'raw'};
+    m.entities.unshift(entry);
+    cards.prepend(entityCard(entry));
+    changed();
+  }
+  function search(query) {
+    const words = query.toLowerCase().split(/\s+/);
+    const matches = catalog.entities.filter(item => {
+      const row = [item.entity,item.name,item.device,item.area].join(' ').toLowerCase();
+      return words.every(word => row.includes(word));
+    });
+    list.replaceChildren(muted(matches.length+' Treffer · maximal 40 angezeigt'),...matches.slice(0,40).map(item => {
+      const node = button('+ '+item.name,() => add(item.entity),'plain');
+      node.append(el('small','',[item.entity,item.area,item.device].filter(Boolean).join(' · ')));
+      return node;
+    }));
+  }
+  const query = input('',search,'search');
+  query.placeholder = 'ID, Name, Gerät, Bereich oder Domain';
+  query.className = 'grow';
+  search('');
+  function remove(items,item,block) {
+    items.splice(items.indexOf(item),1);
+    block.remove();
+    changed();
+  }
+  function actions(entry) {
+    const domain = entry.entity.split('.')[0];
+    const allowed = Object.hasOwn(services,domain) ? services[domain] : [];
+    const result = stack();
+    if (!allowed.length) return muted('Für diese Domain sind keine Steuerbefehle vorgesehen.');
+    function draw(action) {
+      const p = domain==='light'||action.service!=='turn_on' ? limits[action.service] : null;
+      const line = row(label('Aktion',el('code','',action.service)),label('Aktions-ID',input(action.id,v => { action.id=v; changed(); })));
+      if (p) {
+        const [name,lo,hi] = p;
+        const bounds = row();
+        function fields() {
+          bounds.replaceChildren();
+          if (!action.params?.[name]) return;
+          for (const [i,text] of ['Min.','Max.'].entries()) {
+            const field = input(action.params[name][i],v => { action.params[name][i]=v; changed(); },'number');
+            Object.assign(field,{min:lo,max:hi,step:'any'});
+            bounds.append(label(text,field));
+          }
+        }
+        fields();
+        if (p[0]==='brightness') line.append(check(name,action.params?.[name],v => { action.params=v?{brightness:[0,255]}:{}; fields(); changed(); }));
+        else line.append(el('code','',name));
+        line.append(bounds);
+      }
+      line.append(button('Entfernen',() => remove(entry.actions,action,line),'danger plain'));
+      result.append(line);
+    }
+    const picker = choose(Object.fromEntries(allowed.map(k=>[k,k])),allowed[0],()=>{});
+    result.append(row(picker,button('+ Aktion',() => {
+      const service = picker.value, a = {id:entry.alias+'_'+service,service,params:{}};
+      const p = limits[service];
+      if (p && service!=='turn_on') a.params[p[0]]=p.slice(1);
+      entry.actions ??= [];
+      entry.actions.push(a);
+      draw(a);
+      changed();
+    })));
+    for (const a of entry.actions || []) draw(a);
+    return result;
+  }
+  function entityCard(entry) {
+    const card = panel();
+    function draw() {
+      const current = catalog.entities.find(item => item.entity===entry.entity);
+      const attrs = new Set([...(current?.attributes || []),...(entry.attributes || [])]);
+      if (entry.transform==='media' && entry.entity.startsWith('media_player.')) attrs.add('cover_version');
+      const set = key => v => { entry[key]=v; changed(); };
+      const entity = input(entry.entity,set('entity'));
+      entity.onchange = draw;
+      const mode = choose(transforms,entry.transform || 'raw',v => { set('transform')(v); draw(); });
+      const fields = row(label('Entitäts-ID',entity),label('Alias',input(entry.alias,set('alias'))),label('Aufbereitung',mode));
+      if (['number','temperature'].includes(entry.transform)) fields.append(label('Stellen',input(entry.digits??1,set('digits'),'number')));
+      const flags = row(check('Lesen',entry.read,set('read')),check('Steuern',entry.control,v => {
+        if (!v && entry.actions?.length && !confirm('Alle Aktionen dieser Entität entfernen?')) { draw(); return; }
+        if (!v) entry.actions=[];
+        set('control')(v); draw();
+      }));
+      const attr = input('',()=>{});
+      attr.placeholder = 'Attributname';
+      const choices = row(...Array.from(attrs).map(name=>check(name,entry.attributes?.includes(name),value => {
+        const selected = new Set(entry.attributes);
+        if (value) selected.add(name); else selected.delete(name);
+        set('attributes')([...selected]);
+      })));
+      card.replaceChildren(spread(title(current?.name || entry.entity),button('Entfernen',() => remove(m.entities,entry,card),'danger plain')),
+        fields, flags);
+      if (entry.read && entry.entity!=='wallpanel.clock' && entry.transform!=='history') {
+        card.append(el('h3','','Attribute'),choices,row(attr,button('Ergänzen',() => {
+          if (!attr.value) return;
+          set('attributes')([...new Set([...(entry.attributes || []),attr.value])]); draw();
+        })));
+      } else if (entry.attributes?.length) card.append(choices);
+      if (entry.control) card.append(actions(entry));
+    }
+    draw();
+    return card;
+  }
+  function groupCard(g) {
+    const block = row(label('Alias',input(g.alias,v=>{g.alias=v;changed();})),
+      label('Berechnung',choose({any:'Mindestens eines aktiv',sum:'Summe',count:'Anzahl aktiv',mean:'Mittelwert'},g.op,v=>{g.op=v;changed();})),
+      label('Quell-Aliase, mit Komma getrennt',input(g.sources.join(', '),v=>{g.sources=v.split(',').map(x=>x.trim()).filter(Boolean);changed();})),
+      button('Entfernen',()=>remove(m.aggregates,g,block),'danger'));
+    groups.append(block);
+  }
+  (m.aggregates || []).forEach(groupCard);
+  m.entities.forEach(entry=>cards.append(entityCard(entry)));
+  workspace.append(stack(panel(title('Entitäten freigeben'),row(query,button('ID manuell hinzufügen',()=>add(query.value))),list),
+    panel(spread(title('Gruppen'),button('+ Gruppe',()=>{
+      m.aggregates ??= [];
+      const g = {alias:'',op:'any',sources:[]};
+      m.aggregates.push(g);
+      groupCard(g);
+      changed();
+    })),groups),cards));
+}
+
+function codeView() {
+  const sources = Object.keys(doc.files).filter(k=>/\.(html|css|js)$/.test(k));
+  if (!sources.includes(currentFile)) currentFile = 'index.html';
+  function selectFile(name) { currentFile = name; return show('code'); }
+  function put(name,data,rename=false) {
+    if (!name || name===currentFile && rename) return;
+    if (!/^[\w-][\w.-]*\.(html|css|js)$/.test(name)) throw Error('Dateiname ohne Ordner mit Endung .html, .css oder .js verwenden.');
+    decode(data);
+    if (Object.hasOwn(doc.files,name) && !confirm(name+' überschreiben?')) return;
+    if (rename) delete doc.files[currentFile];
+    doc.files[name] = data;
+    histories.delete(name);
+    changed();
+    return selectFile(name);
+  }
+  const names = choose(Object.fromEntries(sources.map(k=>[k,k])),currentFile,selectFile);
+  names.setAttribute('aria-label','Datei');
+  const menu = row(names, button('+ Datei',() => put(prompt('Dateiname'),'') ),
+    upload('Importieren','.html,.css,.js',1,(name,data)=>put(name,data),true));
+  if (currentFile!=='index.html') menu.append(
+    button('Umbenennen',()=>put(prompt('Dateiname',currentFile),doc.files[currentFile],true)),
+    button('Löschen',()=> {
+      if (!confirm(currentFile+' entfernen?')) return;
+      delete doc.files[currentFile];
+      histories.delete(currentFile);
+      changed();
+      return selectFile('index.html');
+    },'danger'));
+  const search = input('',()=>{},'search'), replacement = input('',()=>{});
+  search.placeholder = 'Suchen';
+  replacement.placeholder = 'Ersetzen durch';
+  search.className = replacement.className = 'grow';
+  function find() {
+    const term = search.value;
+    if (!term) { search.focus(); return; }
+    const value = editor.getValue();
+    let index = value.indexOf(term,editor.indexFromPos(editor.getCursor('to')));
+    if (index < 0) index = value.indexOf(term);
+    if (index < 0) return notify('Kein Treffer');
+    editor.setSelection(editor.posFromIndex(index),editor.posFromIndex(index+term.length));
+    editor.focus();
+  }
+  search.onkeydown = e => { if (e.key==='Enter') find(); };
+  const host = el('div','');
+  const tools = row(button('Rückgängig',()=>editor.undo()),button('Wiederholen',()=>editor.redo()));
+  const aliases = [...doc.manifest.entities,...(doc.manifest.aggregates||[])].map(e=>e.alias);
+  if (aliases.length && !currentFile.endsWith('.css')) {
+    const alias = choose(Object.fromEntries(aliases.map(a=>[a,a])),aliases[0],()=>{});
+    tools.append(alias,button('Einfügen',()=>{
+      const name = alias.value;
+      if (!/^[a-zA-Z][\w-]*$/.test(name)) throw Error('Alias prüfen.');
+      const js = "Wallpanel.subscribe('"+name+"', function (value) {\n  document.getElementById('"+name+"').textContent = value == null ? '–' : value;\n});";
+      editor.replaceSelection(currentFile.endsWith('.js') ? js : '<span id="'+name+'">–</span>');
+      editor.focus();
+    }));
+  }
+  const controls = panel(menu,tools,host,row(search,button('Weiter',find)),row(replacement,
+    button('Ersetzen',()=>{
+      if (search.value && editor.getSelection()===search.value) editor.replaceSelection(replacement.value);
+      find();
+    }),button('Alle',()=>{
+      if (!search.value) return;
+      const source = editor.getValue();
+      const chunks = source.split(search.value);
+      if (source.length+(chunks.length-1)*(replacement.value.length-search.value.length) > 1048576) throw Error('Ergebnis zu groß.');
+      const text = chunks.join(replacement.value);
+      editor.replaceRange(text,{line:0,ch:0},editor.posFromIndex(editor.getValue().length));
+    })));
+  const live = preview(false);
+  workspace.append(el('div','split',controls,live));
+  const mode = currentFile.endsWith('.js')?'javascript':currentFile.endsWith('.css')?'css':'htmlmixed';
+  editor = CodeMirror(host,{
+    value:decode(doc.files[currentFile]),mode,lineNumbers:true,
+    indentUnit:2,smartIndent:true,autoCloseBrackets:true,autoCloseTags:true,matchBrackets:true,
+    extraKeys:{'Cmd-S':()=>run(()=>save(false)),'Ctrl-S':()=>run(()=>save(false)),
+      'Ctrl-F':()=>search.focus(),'Cmd-F':()=>search.focus()}
+  });
+  if (histories.has(currentFile)) editor.setHistory(histories.get(currentFile));
+  editor.on('changes',cm=>{
+    doc.files[currentFile]=encode(cm.getValue());
+    histories.set(currentFile,cm.getHistory());
+    changed();
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(()=>live.render(),500);
+  });
+}
+function dataURL(key,data) {
+  const ext = key.split('.').pop();
+  const mime = {js:'text/javascript',css:'text/css',html:'text/html',jpg:'image/jpeg',ico:'image/x-icon',svg:'image/svg+xml',
+    mp3:'audio/mpeg',wav:'audio/wav',mp4:'video/mp4',ttf:'font/ttf',woff:'font/woff',woff2:'font/woff2'}[ext] || 'image/'+ext;
+  return 'data:'+mime+';base64,'+data;
+}
+// The preview uses synthetic state and has no path to a live HA account.
+function previewClient() {
+  const sample = {time:'17:28',date:'Montag, 21. Dezember',weather:{state:'Sonnig',temperature:15},
+    temp:'21,5 °C',humidity:'45',light:'on',window:'off',door:'off',person:'home',
+    sonos:{state:'playing',media_title:'Gold',media_artist:'Beispiel',volume_level:0.3}};
+  window.Wallpanel = {
+    subscribe(alias,cb) { cb(Object.hasOwn(sample,alias)?sample[alias]:null); },
+    onStatus(cb) { cb('online'); }, onAck(){}, action(){ return false; }
+  };
+}
+function previewPage() {
+  const files = {...doc.files};
+  for (const [name,data] of Object.entries(overview.shared)) files['shared/'+name]=data;
+  function local(url) {
+    const path = url.replace(/^\.\//,'').split(/[?#]/)[0];
+    if (path === '/client.js') return dataURL('client.js',encode('('+previewClient.toString()+')();'));
+    if (!Object.hasOwn(files,path)) return url;
+    if (path.endsWith('.css')) return dataURL(path,encode(css(decode(files[path]))));
+    return dataURL(path,files[path]);
+  }
+  function css(source) {
+    return source.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi,(all,q,url) =>
+      /\.(?:css|html|js)(?:[?#]|$)/i.test(url) ? all : 'url("'+local(url)+'")');
+  }
+  const isolated = document.implementation.createHTMLDocument('');
+  isolated.documentElement.innerHTML = decode(doc.files['index.html']);
+  for (const node of isolated.querySelectorAll('base,meta[http-equiv],iframe,object,embed')) node.remove();
+  for (const node of isolated.querySelectorAll('[src],link[href],video[poster]')) {
+    for (const attr of ['src','href','poster']) {
+      if (node.hasAttribute(attr)) node.setAttribute(attr,local(node.getAttribute(attr)));
+    }
+  }
+  for (const node of isolated.querySelectorAll('style')) node.textContent=css(node.textContent);
+  for (const node of isolated.querySelectorAll('[style]')) node.setAttribute('style',css(node.getAttribute('style')));
+  const policy = isolated.createElement('meta');
+  policy.httpEquiv = 'Content-Security-Policy';
+  policy.content = "default-src 'none'; script-src data: 'unsafe-inline'; style-src data: 'unsafe-inline'; img-src data:; media-src data:; font-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'; frame-src 'none'; worker-src 'none'";
+  isolated.head.prepend(policy);
+  return dataURL('index.html',encode('<!doctype html>'+isolated.documentElement.outerHTML));
+}
+function preview(large) {
+  let frame = el('iframe','');
+  frame.title = 'Isolierte Dashboard-Vorschau';
+  frame.setAttribute('sandbox','allow-scripts');
+  frame.referrerPolicy = 'no-referrer';
+  const stage = el('div','preview',frame);
+  function fit() {
+    if (!stage.isConnected || !w.value || !h.value) return;
+    const width = Math.min(8192,Math.max(100,w.valueAsNumber));
+    const height = Math.min(8192,Math.max(100,h.valueAsNumber));
+    const scale = Math.min(1,stage.clientWidth/width,stage.clientHeight/height);
+    frame.width=width;
+    frame.height=height;
+    frame.style.transform='scale('+scale+')';
+    frame.style.left=(stage.clientWidth-width*scale)/2+'px';
+    frame.style.top=(stage.clientHeight-height*scale)/2+'px';
+  }
+  const w = input(doc.manifest.width || 1280,fit,'number'), h = input(doc.manifest.height || 800,fit,'number');
+  const full = button('Vollbild',()=>{
+    const expanded = view.classList.toggle('full');
+    full.textContent = expanded ? 'Schließen':'Vollbild';
+    if (expanded && view.requestFullscreen) view.requestFullscreen().catch(()=>{});
+    if (!expanded && document.fullscreenElement) document.exitFullscreen();
+  });
+  const view = panel(spread(title('Live-Vorschau'),badge('Beispieldaten')),row(label('Breite',w),label('Höhe',h),
+    button('Drehen',()=>{ [w.value,h.value]=[h.value,w.value]; fit(); }),
+    button('1280 × 800',()=>{ w.value=1280; h.value=800; fit(); }),full),stage);
+  view.classList.add('previewpanel');
+  if (large) stage.style.minHeight='55vh';
+  view.render = () => {
+    const source = previewPage();
+    const next = frame.cloneNode(false);
+    next.addEventListener('load',() => {
+      if (next === frame && next.isConnected) next.contentWindow.postMessage(source,'*');
+    }, {once:true});
+    next.src='preview';
+    frame.replaceWith(next);
+    frame = next;
+    fit();
+  };
+  resize = new ResizeObserver(fit);
+  resize.observe(stage);
+  view.render();
+  return view;
+}
+window.addEventListener('beforeunload',event=>{
+  if (dirty) { event.preventDefault(); event.returnValue=''; }
+});
+navigation('boards');
+run(()=>visit());
