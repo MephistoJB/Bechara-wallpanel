@@ -1,0 +1,79 @@
+# Dashboard und Tablet
+
+## Eigenes Dashboard
+
+1. Im Ingress ein Dashboard anlegen oder „Zuhause“ duplizieren. Eine eigene, für dieses Dashboard reservierte Origin gemäß Installationsanleitung konfigurieren. Die Vorschau enthält Testdaten.
+2. Unter Zugriffsberechtigungen mindestens den Testbenutzer auswählen. Zum Schalten braucht auch ein Administrator eine ausdrückliche Steuerfreigabe. Für Wandgeräte möglichst einen eigenen HA-Benutzer mit minimalen Rechten verwenden.
+3. In der Entitätsauswahl einen Temperatursensor mit Alias `temp`, Leserecht und Transformation `temperature` hinzufügen. Eine Lampe als `lamp` mit Lese- und Steuerrecht sowie der Aktion `lamp_toggle` für `toggle` eintragen. Im Referenz-Dashboard heißen die beiden Lichtkennungen `light` und `light_toggle`.
+4. Als `index.html` zum Beispiel folgenden Inhalt speichern.
+
+```html
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Esszimmer</title>
+<link rel="stylesheet" href="style.css">
+<h1>Esszimmer</h1>
+<p id="temp">–</p>
+<button id="light" disabled>Licht</button>
+<p id="status" role="status"></p>
+<script src="/client.js"></script>
+<script src="dashboard.js"></script>
+</html>
+```
+
+5. In `style.css` eine gut lesbare Grundgröße und große Touchflächen wählen, etwa `body { font: 24px sans-serif } button { font: inherit; padding: 1em }`. Die Datei `dashboard.js` könnte so aussehen.
+
+```js
+var temp = document.getElementById('temp');
+var light = document.getElementById('light');
+var statusText = document.getElementById('status');
+Wallpanel.subscribe('temp', function (value) {
+  temp.textContent = value == null ? '–' : value;
+});
+Wallpanel.onStatus(function (status) {
+  light.disabled = status !== 'online';
+  statusText.textContent = light.disabled ? 'Daten veraltet · ' + status : '';
+});
+Wallpanel.onAck(function (ack) {
+  statusText.textContent = ack.ok ? '' : 'Schalten fehlgeschlagen';
+});
+light.onclick = function () { Wallpanel.action('lamp_toggle'); };
+```
+
+6. Prüfen, speichern und veröffentlichen. Die kopierte URL direkt in einem Testprofil öffnen. Zugriff, unverfügbare Werte und Verhalten nach Verbindungsverlust testen. Schaltversuche nur mit geeigneten Testgeräten durchführen.
+
+Lokale Dateien relativ zum Dashboard verlinken, etwa `assets/logo.png` oder `shared/logo.png`. Für neue Inhalte nur geprüften Code von vertrauenswürdigen Administratoren verwenden. Texte aus Home Assistant mit `textContent` setzen. Das vollständige Beispiel in [wallpanel/example](../wallpanel/example) trennt Markup, Styles und Ereignisbehandlung. Bei der Ersteinrichtung die Beispielentitäten austauschen. `wallpanel.clock` liefert die Serverzeit.
+
+## Bibliothek
+
+`/client.js` eröffnet einmal pro Dokument eine WebSocket-Verbindung zum relativen Pfad `ws`. Auf HTTPS verwendet sie WSS. Sie liest keine Cookies oder Zugangsdaten aus JavaScript. Alle Registrierungen gelten bis zum Verlassen der Seite. Daher jedes Element und jeden Handler einmal beim Start registrieren.
+
+| Aufruf | Verhalten |
+|---|---|
+| `Wallpanel.subscribe(alias, fn)` | Liefert den letzten bekannten Wert sofort, falls vorhanden, danach Werte aus Snapshots und Änderungen dieses Alias. `null` bedeutet nicht verfügbar. |
+| `Wallpanel.onStatus(fn)` | Liefert den aktuellen Status sofort und bei Änderungen. Nur `online` zeigt einen synchronisierten Zustand an. |
+| `Wallpanel.action(id, params)` | Sendet eine vorab freigegebene Aktion, etwa `Wallpanel.action('volume', {volume_level:0.25})`. Parameter sind bei einfachen Aktionen optional. `false` bedeutet offline, `true` bedeutet abgesendet. |
+| `Wallpanel.onAck(fn)` | Empfängt Quittungen mit `id`, `ok` und im Fehlerfall `error`. Das Abonnement liefert den tatsächlichen Gerätezustand. |
+
+Vor dem ersten Snapshot gilt `connecting`. Bei `offline` bleiben die letzten Werte sichtbar, als veraltet markiert. Verbindungsversuche erfolgen nach 1, 2, 4 Sekunden bis maximal 60 Sekunden plus weniger als 500 ms Zufallsanteil. Befehle werden nie nachgesendet. Bei `expired` (4401), `revoked` (4403) oder `published` (4410) endet der automatische Neuaufbau. Manuell wieder öffnen und gegebenenfalls anmelden. Ein abgelehnter Handshake liefert dem Browser oft nur einen allgemeinen Netzwerkfehler. Bei anhaltendem Offline-Status URL und Berechtigungen prüfen und erneut öffnen. Siehe auch [Protokoll und Transformationen](stream.md).
+
+## Fully Kiosk Browser
+
+- Fire OS, Fully-Version, WebView-Version, effektive CSS-Breite und -Höhe festhalten. Auf Fire OS hängen WebView-Aktualisierungen vom System ab. Siehe [Herstellerhinweise zu Fire-Geräten](https://www.fully-kiosk.com/docs/en/faq/fire).
+- Querformat und Vollbild wählen. Genau eine [Start URL](https://www.fully-kiosk.com/docs/en/configuration/web-content) setzen, mit abschließendem Schrägstrich, z. B. `https://panel.example.org/dashboard/fire/`. Keine Anmeldedaten in der URL speichern. JavaScript und Cookies zulassen. Das zusätzliche [Fully JavaScript Interface](https://www.fully-kiosk.com/docs/en/configuration/advanced-web) ausschalten.
+- Sowohl die Dashboard-Adresse als auch die HA-Anmeldung im selben WebView erlauben. Die TLS-Prüfung aktiv lassen. Mit dem vorgesehenen HA-Konto anmelden und nach App-Neustart die Sitzung prüfen. Bei leerer Login-Seite zuerst die HA-Anmeldung direkt im WebView testen.
+- [Auto Reload](https://www.fully-kiosk.com/docs/en/configuration/web-auto-reload) bei Inaktivität, Aufwachen und Netzwerkwechsel deaktivieren. Cookies beim App-Start behalten. Erst nach erfolgreichem Funktionstest Kioskmodus und lokale Ausstiegssperre einrichten.
+- WLAN auf dem Testgerät kurz trennen. Veraltete Werte und gesperrte Bedienelemente prüfen, anschließend erneuten Snapshot und nur eine aktive Clientverbindung in der Diagnose kontrollieren.
+
+## Kompatibilitätsmatrix
+
+| Umgebung | Prüfumfang und Stand |
+|---|---|
+| Chrome 159 auf macOS, 1280 × 800 CSS-Pixel | Lokaler Playwright-Test mit simulierten Zuständen bestanden, einschließlich einer Lichtaktion und 20 Änderungen. [Messwerte](benchmark.md) |
+| Fire HD 8 (2018), Fully, Fire OS 6 oder 7 | Zielgerät. Echte WebView-Version erfassen. Anmeldung, HTTPS/WSS, Wiederanlauf, Touchbedienung und 24 Stunden Laufzeit am Gerät offen. |
+| Ältere Android-WebViews, Chromium 60 und 74 | Testpunkte für Bestandsgeräte. ES5-Syntax, Flexbox ohne gap, Range, SVG und WebSockets erforderlich. Login der installierten HA-Version gesondert prüfen. Kein bestätigter Mindeststand. |
+| Aktuelles Android System WebView mit Fully | Kontrollgruppe. Gleiche Prüfungen wie auf Fire OS einschließlich Sitzungswiderruf und Aufwachen. |
+
+Die native Auflösung 1280 × 800 kann etwa 853 × 533 CSS-Pixeln entsprechen. Für einen Größenvergleich `--width 853 --height 533` im Benchmark verwenden. Die Referenz verwendet relative Spaltenbreiten und Höhen, mindestens 44 CSS-Pixel hohe Bedienelemente und eine gestapelte Ansicht auf schmalen Displays. Die Darstellung bleibt ohne Unterstützung für `accent-color` funktionsfähig. Ein geänderter User-Agent oder Viewport emuliert weder die WebView-Engine noch den Arbeitsspeicher des Fire HD.
