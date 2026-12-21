@@ -51,3 +51,13 @@ Der URL-Modus öffnet ein isoliertes Browserfenster, wartet auf die manuelle Anm
 5. Mindestens 24 Stunden pro Variante mit identischer Last laufen lassen. `--idle 86400` erzeugt auf dem Desktop alle fünf Minuten einen Messpunkt. Auf dem Gerät im selben Raster PSS, Heap, CPU, Abstürze, Reloads, Reconnects und Nachrichtenvolumen notieren. Nach Aufwärmen stündliche Speicher-Minima auf anhaltenden Anstieg prüfen. Geplante Verbindungsabbrüche getrennt protokollieren.
 
 Ein Vergleichsvorteil gegenüber Lovelace oder eine 24-Stunden-Freigabe lässt sich aus dem lokalen Kurztest allein nicht ableiten.
+
+### Native Ansicht ohne Speicherung
+
+Für den Vergleich mit den fünf nativen Karten eine lokale Kopie von `wallpanel/example/manifest.json` unter `generated/` ablegen und dort die acht realen HA-IDs einsetzen. Die Aliasnamen beibehalten. In einer eigenen Browsersitzung starten und im Terminal erst nach vollständiger Anmeldung Enter drücken.
+
+```sh
+.venv/bin/python tools/benchmark.py --channel chrome --url https://ha.example.org/lovelace/0 --native-manifest generated/vergleich.json --idle 300
+```
+
+Der Browser erhält für die Messung seine Antwort auf `lovelace/config` aus dem lokalen Testprogramm. Es liefert eine Ansicht mit Uhr, Wetter, Entitätsliste, Licht und Media Control. Der Frontend-Code und die Zustände kommen live von Home Assistant. Die Ansicht wird nie in HA gespeichert. Die Karte für Licht und die Medienkarte würden echte Geräte schalten. Während dieser Messung keine Interaktion mit dem Dashboard ausführen. Für die Spielzeit, Datenübertragung und Speicherauslastung der vollständigen HA-Oberfläche gelten die auf der Instanz vorhandenen Erweiterungen. WebSocket-Routing über Playwright erzeugt zusätzliche Messlast und kann die Zählung beeinflussen. Messwerte und Grenzen stehen im [Prüfbericht](review.md).

@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import platform
+import re
 import statistics
 import subprocess
 import time
@@ -77,6 +78,64 @@ async def fixture():
     return runner, f"http://127.0.0.1:{runner.addresses[0][1]}/dashboard/fire/", clients
 
 
+def native_reference(manifest):
+    """Native HA cards, selected only in the temporary comparison browser."""
+    ids = {e["alias"]: e["entity"] for e in manifest["entities"]}
+    cards = [
+        {"type": "clock"},
+        {"type": "weather-forecast", "entity": ids["weather"], "show_forecast": False},
+        {
+            "type": "entities",
+            "entities": [
+                ids[k] for k in ("temp", "humidity", "window", "door", "person")
+            ],
+        },
+        {"type": "light", "entity": ids["light"]},
+        {"type": "media-control", "entity": ids["sonos"]},
+    ]
+    return {"views": [{"title": "Wallpanel-Vergleich", "cards": cards}]}
+
+
+async def local_view(page, manifest):
+    config = native_reference(json.loads(manifest.read_text()))
+
+    async def route(ws):
+        server = ws.connect_to_server()
+
+        async def message(raw):
+            data = json.loads(raw)
+            if data.get("type") == "lovelace/config":
+                ws.send(
+                    json.dumps(
+                        {
+                            "id": data["id"],
+                            "type": "result",
+                            "success": True,
+                            "result": config,
+                        }
+                    )
+                )
+            elif data.get("type", "").startswith("lovelace/") and data["type"].endswith(
+                ("/save", "/delete", "/create", "/update")
+            ):
+                ws.send(
+                    json.dumps(
+                        {
+                            "id": data["id"],
+                            "type": "result",
+                            "success": False,
+                            "error": {"code": "blocked", "message": "Benchmark"},
+                        }
+                    )
+                )
+            else:
+                server.send(raw)
+
+        ws.on_message(message)
+
+    await page.route_web_socket(re.compile(r".*/api/websocket$"), route)
+
+
 async def run(browser, args, url, clients):
     page = await browser.new_page(viewport={"width": args.width, "height": args.height})
     tab = await page.context.new_cdp_session(page)
@@ -138,11 +197,20 @@ async def run(browser, args, url, clients):
         )
         await tab.send("Network.enable")
         await tab.send("Network.clearBrowserCache")
+    if args.native_manifest:
+        await local_view(page, args.native_manifest)
     counters.update(http=0, ws=0, ws_bytes=0, errors=0)
     start = time.monotonic()
     await page.goto(url)
     await page.locator(args.ready).first.wait_for(timeout=60000)
     ready = round(1000 * (time.monotonic() - start), 1)
+    if args.native_manifest:
+        assert (
+            await page.locator(
+                "hui-clock-card,hui-entities-card,hui-light-card,hui-weather-forecast-card,hui-media-control-card"
+            ).count()
+            == 5
+        )
     result = await page.evaluate("""() => ({
         elements:document.querySelectorAll("*").length,
         load_ms:performance.getEntriesByType("navigation")[0].loadEventEnd,
@@ -206,7 +274,16 @@ async def main():
     parser.add_argument("--screenshot")
     parser.add_argument("--url")
     parser.add_argument("--ready", default="#connection.online")
+    parser.add_argument(
+        "--native-manifest",
+        type=Path,
+        help="Local test manifest with the example aliases. Only with --url pointing to HA /lovelace/0.",
+    )
     args = parser.parse_args()
+    if args.native_manifest:
+        if not args.url:
+            parser.error("--native-manifest requires --url")
+        args.ready = "hui-media-control-card"
     runner, url, clients = (None, args.url, None) if args.url else await fixture()
     try:
         async with (
