@@ -206,6 +206,8 @@ class Store:
             "manifest": m,
             "files": files,
             "live": files if publish else old.get("live"),
+            "publication": old.get("publication", 0)
+            + int(publish and files != old.get("live")),
             "enabled": old.get("enabled", True),
         }
 
@@ -223,6 +225,12 @@ class Store:
                         "DELETE FROM versions WHERE id=? AND num NOT IN (SELECT num FROM versions WHERE id=? ORDER BY num DESC LIMIT 20)",
                         (k, k),
                     )
+                # A removed or replaced dashboard must not inherit authorizations,
+                # even if HA revocation is still pending when this transaction commits.
+                if k != "@":
+                    doc.setdefault("generation", old.get("generation", 0))
+                    if doc.get("deleted"):
+                        doc["generation"] += 1
                 doc.update(updated=now, revision=old.get("revision", 0) + 1)
                 self.db.execute(
                     "REPLACE INTO documents VALUES(?,?)", (k, json.dumps(doc))
@@ -268,7 +276,12 @@ class Store:
             changes = {}
             for key, (m, f) in items.items():
                 # Imported grants never affect an existing live session.
-                changes[key] = dict(self.draft(m, f), enabled=False, live=None)
+                changes[key] = dict(
+                    self.draft(m, f),
+                    enabled=False,
+                    live=None,
+                    generation=self.docs.get(key, {}).get("generation", 0) + 1,
+                )
             if shared:
                 merged = dict(self.docs["@"]["files"])
                 require(
