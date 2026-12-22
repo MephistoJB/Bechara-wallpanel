@@ -152,7 +152,51 @@ async function mutate(op, payload, key='boards') {
 }
 async function copy(value) {
   try { await navigator.clipboard.writeText(value); notify('Kopiert'); }
-  catch { prompt('Zum Kopieren markieren',value); }
+  catch {
+    // Clipboard API is often unavailable in HTTP Ingress or an embedded frame.
+    const field = el('textarea','copy-source');
+    field.value = value;
+    field.readOnly = true;
+    const previous = document.activeElement;
+    document.body.append(field);
+    field.select();
+    try { if (document.execCommand('copy')) return notify('Kopiert'); }
+    catch { /* Browser policy may require manual copying. */ }
+    finally { field.remove(); previous?.focus(); }
+    prompt('Zum Kopieren markieren',value);
+  }
+}
+function baseSettings() {
+  const current = overview.base_url || '';
+  const field = el('input','');
+  Object.assign(field,{type:'url',required:true,spellcheck:false,autocomplete:'off',
+    value:current,placeholder:'https://panel.example.org'});
+  const save = el('button','primary','Basis-URL speichern');
+  const form = el('form','stack divider',
+    muted('Verwende die vom Tablet erreichbare Adresse des Dashboard-Servers mit http:// oder https:// und bei Bedarf einem Port. Der Pfad /dashboard/<id>/ wird automatisch ergänzt.'),
+    row(label('Basis-URL für alle Dashboards',field),save),
+    muted('Der Hostname muss sich von der HA-Anmeldung unterscheiden. HTTP erfordert die Freigabe in den App-Optionen.'));
+  form.onsubmit = event => {
+    event.preventDefault();
+    run(async () => {
+      const value = field.value.trim();
+      if (current && !confirm('Diese Adresse gilt für alle Dashboards. Das Speichern entfernt bisherige Zusatzadressen. Links und Sitzungen können ungültig werden. Fortfahren?')) return;
+      await mutate('base_url',{base_url:value});
+      notify('Basis-URL gespeichert');
+    });
+  };
+  const settings = el('details','panel base-settings',
+    el('summary','','Basis-URL ',current ? el('code','',current) : badge('Einrichtung erforderlich','warn')),form);
+  settings.open = !current;
+  return settings;
+}
+function address(d) {
+  if (!d?.published) return d?.enabled === false ? 'Erst veröffentlichen und aktivieren.' : 'Nach der Veröffentlichung verfügbar.';
+  if (!d.enabled) return 'Veröffentlicht, aber deaktiviert. Zum Öffnen aktivieren.';
+  return d.url || 'Für den Direktzugriff in der Übersicht die Basis-URL festlegen.';
+}
+function copyButton(d) {
+  return d?.enabled && d.published && d.url ? button('URL kopieren',() => copy(d.url)) : null;
 }
 function boards() {
   heading.replaceChildren(spread(el('h1','','Dashboards'),row(
@@ -162,12 +206,11 @@ function boards() {
   const grid = el('div','tiles');
   for (const d of overview.dashboards) {
     const tools = row(button('Bearbeiten',() => openBoard(d.id),'primary'),
-      button('Vorschau',() => openBoard(d.id,'preview')),download('ZIP','export/'+d.id));
-    if (d.url) tools.append(button('URL kopieren',() => copy(d.url)));
+      button('Vorschau',() => openBoard(d.id,'preview')),download('ZIP','export/'+d.id),copyButton(d));
     grid.append(panel(
       spread(badge(!d.enabled ? 'Deaktiviert' : d.published ? 'Veröffentlicht' : 'Entwurf',!d.enabled ? '' : d.published ? 'good' : 'warn'),
         muted(d.clients+' verbunden')),
-      stack(title(d.name),el('code','',d.url || d.id+' · Origin in App-Konfiguration ergänzen')),
+      stack(title(d.name),d.url ? el('code','',address(d)) : muted(d.id+' · '+address(d))),
       muted('Geändert am '+date(d.updated)),tools,
       el('div','row divider',
         button('Duplizieren',() => {
@@ -179,7 +222,7 @@ function boards() {
           if (confirm('Dashboard „'+d.name+'“ löschen? Vorher ggf. ZIP exportieren.')) return mutate('delete',{id:d.id});
         },'danger plain'))));
   }
-  workspace.append(grid);
+  workspace.append(baseSettings(),grid);
   if (!overview.dashboards.length) workspace.append(panel(title('Erstes Dashboard erstellen'),muted('Lege ein neues Dashboard an oder importiere ein ZIP-Archiv.')));
 }
 async function loadCatalog() {
@@ -238,7 +281,7 @@ async function show(section) {
   const board = doc.revision && overview.dashboards.find(d => d.id === m.id);
   heading.append(spread(row(button('‹ Übersicht',() => visit()),el('h1','',m.name || 'Neues Dashboard'),
     !board?.enabled && board ? badge('Deaktiviert','warn') : null),row(
-      button('Speichern',() => save(false)),button('Veröffentlichen',() => save(true),'primary'))),
+      copyButton(board),button('Speichern',() => save(false)),button('Veröffentlichen',() => save(true),'primary'))),
       muted('Berechtigungen und Entitäten gelten sofort beim Speichern. Dateien werden erst mit der Veröffentlichung live.'));
   tabs.append(...Object.entries(sections).map(([id,name]) => button(name,() => show(id),active === id ? 'active':'')));
   if (section === 'settings') {
@@ -256,7 +299,7 @@ async function show(section) {
     }) : null;
     workspace.append(panel(title('Dashboard-Profil'),
       el('div','grid',label('Name',input(m.name,set('name'))),label('ID · a–z, 0–9 und Bindestrich, beginnt mit Buchstabe',id)),
-      label('Beschreibung',desc),muted(board?.url || 'Für den Direktzugriff eine eigene Origin in den App-Optionen konfigurieren.'),
+      label('Beschreibung',desc),muted(address(board)),
       row(label('Breite (px)',input(m.width || 1280,set('width'),'number')),label('Höhe (px)',input(m.height || 800,set('height'),'number')),
         button('Drehen',() => { [m.width,m.height] = [m.height || 800,m.width || 1280]; changed(); return show('settings'); }),
         label('Zeitzone',input(m.timezone || 'Europe/Berlin',set('timezone')))),

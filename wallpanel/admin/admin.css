@@ -45,6 +45,14 @@ input[type=number] {width:96px}
 .tiles {grid-template-columns:repeat(auto-fill,minmax(min(355px,100%),1fr))}
 .split {grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
 .panel {min-width:0;background:white;border:1px solid var(--line);border-radius:14px;padding:20px}
+.base-settings {margin-bottom:18px;padding:12px 18px}
+.base-settings summary {cursor:pointer;font-weight:600}
+.base-settings summary::marker {color:var(--green)}
+.base-settings summary code,.base-settings summary .badge {margin-left:8px}
+.base-settings form {margin-top:12px;gap:12px}
+.base-settings .row {align-items:end}
+.base-settings label {flex:1 1 320px;min-width:0;max-width:620px}
+.copy-source {position:fixed;left:-10000px;top:0}
 .compact {padding:12px}
 .badge {display:inline-flex;font-size:13px;font-weight:550;border-radius:20px;padding:4px 10px;background:#eef2f1;gap:7px}
 .badge:before {content:'';display:block;width:7px;height:7px;border-radius:50%;background:#738786}
