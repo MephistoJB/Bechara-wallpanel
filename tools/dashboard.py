@@ -78,6 +78,7 @@ def package(key):
 
 
 def preview(manifest, files, destination):
+    from playwright.sync_api import Error as BrowserError
     from playwright.sync_api import sync_playwright
 
     key = manifest["id"]
@@ -147,7 +148,17 @@ def preview(manifest, files, destination):
             if len(sockets) != 1:
                 failures.append("Genau ein WebSocket erwartet")
             image = destination / f"{w}x{h}.png"
-            page.screenshot(path=image)
+            # Headless Chrome can report an empty compositor surface just
+            # after navigation. Wait for paint only on this specific error.
+            try:
+                page.screenshot(path=image)
+            except BrowserError as error:
+                if "Unable to capture screenshot" not in str(error):
+                    raise
+                page.evaluate(
+                    "() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
+                )
+                page.screenshot(path=image)
             print(image)
             page.close()
         browser.close()
