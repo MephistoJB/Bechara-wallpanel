@@ -202,7 +202,10 @@ async def run(browser, args, url, clients):
     counters.update(http=0, ws=0, ws_bytes=0, errors=0)
     start = time.monotonic()
     await page.goto(url)
-    await page.locator(args.ready).first.wait_for(timeout=60000)
+    view = page
+    if args.url and await page.locator("iframe#panel[data-frame]").count():
+        view = page.frame_locator("iframe#panel")
+    await view.locator(args.ready).first.wait_for(timeout=60000)
     ready = round(1000 * (time.monotonic() - start), 1)
     if args.native_manifest:
         assert (

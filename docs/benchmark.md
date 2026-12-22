@@ -1,6 +1,6 @@
 # Messverfahren und Performance-Review
 
-Ergänzend liegt ein [Vergleich auf dem echten Fire HD 8 von 2017 mit Fully Kiosk Browser](fire-2017.md) vor.
+Für die aktuelle Auslieferung gilt der [direkte Architekturvergleich](architecture-benchmark.md) mit echten HTTP-Servern und allen Renderer-Prozessen. Die folgende Einzelmessung dokumentiert den separaten Stand von 1.0.1. Ergänzend liegt ein [Vergleich auf dem echten Fire HD 8 von 2017 mit Fully Kiosk Browser](fire-2017.md) vor.
 
 ## Reproduzierbare lokale Prüfung
 
@@ -12,7 +12,7 @@ node --test tests/client.test.cjs
 .venv/bin/python tools/benchmark.py --channel chrome --width 853 --height 533
 ```
 
-Ohne URL startet das Werkzeug auf Loopback einen flüchtigen HTTP- und WebSocket-Server mit den echten Dashboard-Dateien, konstanten Beispielzuständen und simulierten Aktionen. Es prüft eine Verbindung, keine weiteren HTTP-Anfragen im Leerlauf und keine JavaScript-Ausnahmen. Nach dem Leerlauf folgen ein Lichtklick und 20 Änderungen der Luftfeuchte im Abstand von mindestens 200 ms. Kein Zugriff auf Home Assistant. Die Testinstrumentierung ist vom Add-on getrennt.
+Ohne URL prüft das Werkzeug die einzelne Anzeige außerhalb der Produktiv-Sandbox. Es startet auf Loopback einen flüchtigen HTTP- und WebSocket-Server mit den echten Dashboard-Dateien, konstanten Beispielzuständen und simulierten Aktionen. Es prüft eine Verbindung, keine weiteren HTTP-Anfragen im Leerlauf und keine JavaScript-Ausnahmen. Nach dem Leerlauf folgen ein Lichtklick und 20 Änderungen der Luftfeuchte im Abstand von mindestens 200 ms. Kein Zugriff auf Home Assistant. Die Testinstrumentierung ist vom Add-on getrennt.
 
 ### Einzelmessung auf noraserver
 
@@ -46,7 +46,7 @@ Die Messung verwendet die Browser-Performance-API für Ladezeit und kodierte JS-
 .venv/bin/python tools/benchmark.py --channel chrome --url https://ha.example.org/lovelace/test --ready 'hui-light-card' --idle 300
 ```
 
-Der URL-Modus öffnet ein isoliertes Browserfenster, wartet auf die manuelle Anmeldung, leert den Browser-HTTP-Cache und lädt erneut. Er sendet keine Testaktionen. Service-Worker-Caches und nachträglich geladene Module gesondert berücksichtigen. Für Warmstarts in derselben Sitzung mit aktiven DevTools erneut laden, Cache beibehalten. Bei Lovelace enthält `elements` nur das äußere Dokument. Für den Vergleich `nodes` aus CDP und den DOM-Zähler der Performance-Tools einschließlich Shadow DOM heranziehen. Bei sehr vielen Ressourcen die vollständige Netzwerkliste in DevTools prüfen. Keine HAR-Dateien mit Sitzungscookies ablegen.
+Der URL-Modus öffnet ein isoliertes Browserfenster, wartet auf die manuelle Anmeldung, leert den Browser-HTTP-Cache und lädt erneut. Er sendet keine Testaktionen. Service-Worker-Caches und nachträglich geladene Module gesondert berücksichtigen. Für Warmstarts in derselben Sitzung mit aktiven DevTools erneut laden, Cache beibehalten. Bei Version 2 wartet die Messung im Frame auf die Bereitschaft. Die DOM- und Hauptthread-Zähler des Hauptdokuments erfassen separat laufende Frame-Prozesse unvollständig. Dafür das Vergleichswerkzeug verwenden. Bei Lovelace enthält `elements` nur das äußere Dokument. Für den Vergleich `nodes` aus CDP und den DOM-Zähler der Performance-Tools einschließlich Shadow DOM heranziehen. Bei sehr vielen Ressourcen die vollständige Netzwerkliste in DevTools prüfen. Keine HAR-Dateien mit Sitzungscookies ablegen.
 
 3. Zehn Minuten Ruhe, danach in beiden Ansichten dieselben 100 Sensorwechsel mit 1 Hz auslösen. In einer zweiten Reihe 20 einzelne Interaktionen mit einem Testlicht durchführen. Zeitpunkte von Touch, HA-Änderung und Anzeige per synchronisierter Testaufzeichnung erfassen. Median und 95. Perzentil getrennt berichten. Rücksetzbare Testentitäten verwenden.
 4. Auf dem Fire HD tatsächliche WebView-Version, Viewport, Gerätemodell und Fully-Version dokumentieren. Mit freigegebenem USB-Debugging über Android Studio Profiler oder `adb shell dumpsys meminfo` und `adb shell top` App- und Renderer-Prozesse erfassen. RAM als PSS und CPU relativ zu einem Kern über die gesamte Messung sowie pro Ruhe- und Änderungsphase berichten. HTTP- und WebSocket-Volumen über dieselben Zeitfenster vergleichen.
