@@ -47,4 +47,40 @@ Chrome 159.0.8154.113 headless auf macOS 15.8.3 x86_64, 1280 × 800 CSS-Pixel, L
 
 Die kurze Ruhephase erfasst auch Nacharbeiten des Browserstarts. Ein auf null gerundeter CPU-Wert bedeutet, dass der Zähler im Messintervall nicht weiterzählte. Aus diesen drei Läufen lässt sich kein belastbarer Vorteil in Ruhe oder eine Vorhersage des Langzeitverbrauchs ableiten. Parallele Last auf dem Entwicklungsrechner und Messinstrumentierung können die Werte beeinflussen.
 
-Die Ergebnisse gelten für Desktop-Chrome. Die WebView in Fully Kiosk Browser kann andere Prozessgrenzen und Speicherkosten haben. Der frühere [Fire-HD-8-Vergleich](fire-2017.md) betraf die alte Version und Lovelace. Ein Vorher-Nachher-Vergleich der Sandbox auf dem Tablet steht aus.
+Die Ergebnisse gelten für Desktop-Chrome. Die WebView in Fully Kiosk Browser kann andere Prozessgrenzen und Speicherkosten haben. Der frühere [Fire-HD-8-Vergleich](fire-2017.md) betraf die alte Version und Lovelace. Die getrennte Messung der beiden App-Versionen auf dem Tablet folgt unten.
+
+## Fire HD 8 von 2017 mit Fully Kiosk Browser
+
+Am 22. Dezember 2026 wurde dasselbe Dashboard `fire` vor und nach dem produktiven Update mit Fully 1.61.4, Android 8.1.0 und WebView 138.0.7204.63 gemessen. Querformat, 1280 × 799 CSS-Pixel. Die verwendeten Dateien stimmten bytegenau überein. Die folgenden Werte sind Mediane aus drei gültigen Warmstarts pro Version auf dem Tablet.
+
+| Messwert | 1.0.1 | 2.0.0 |
+|---|---:|---:|
+| Ende des Ladeereignisses | 203 ms | 339 ms |
+| Bedienbereit | 413 ms | 784 ms |
+| Abgelehnter Testbefehl bis Bestätigung | 4,2 ms | 7,4 ms |
+| CPU in Ruhe, Anteil eines Kerns | 11,28 % | 12,32 % |
+| PSS des erfassten Prozessbestands | 369,19 MiB | 295,71 MiB |
+| Belegter JS-Heap | 19,06 MiB | 20,13 MiB |
+| DOM-Elemente insgesamt | 76 | 87 |
+| HTTP-Anfragen | 4 | 5 |
+| WebSockets und initiale Snapshots | 1 / 1 | 1 / 1 |
+| Weitere HTTP-Anfragen in Ruhe | 0 | 0 |
+
+**Die zusätzliche Startzeit betrug im Median 371 ms.** Die Aktion benötigte 3,2 ms mehr bis zur Antwort. Der Speicher schwankte stark. Fully war zwischenzeitlich kurz nicht erreichbar, und WebView kann Speicher aus vorherigen Seitenaufrufen zurückhalten. Die niedrigere PSS der zweiten Serie belegt keine ursächliche Einsparung durch die Sandbox. Anders als in Desktop-Chrome wurden in beiden Geräteserien jeweils drei Prozesse erfasst.
+
+| Version und Lauf | Laden (ms) | Bereit (ms) | Antwort (ms) | CPU Ruhe (%) | PSS (MiB) | JS-Heap (MiB) |
+|---|---:|---:|---:|---:|---:|---:|
+| 1.0.1 · 1 | 137 | 398 | 3,7 | 11,28 | 405,13 | 24,01 |
+| 1.0.1 · 2 | 231 | 413 | 4,7 | 10,49 | 369,19 | 19,06 |
+| 1.0.1 · 3 | 203 | 539 | 4,2 | 13,46 | 368,78 | 18,67 |
+| 2.0.0 · 1 | 339 | 784 | 7,4 | 12,32 | 368,18 | 55,41 |
+| 2.0.0 · 2 | 607 | 1.167 | 6,4 | 12,08 | 295,71 | 20,13 |
+| 2.0.0 · 3 | 291 | 405 | 29,4 | 14,10 | 293,91 | 18,18 |
+
+### Messablauf
+
+1. Vor dem Test Fully-Startadresse, aktuelle Ansicht, Tab und Bildschirmschoner kontrollieren. Über den autorisierten ADB-Client auf dem macserver die Fully-WebView per Chrome DevTools Protocol beobachten. Über die native HA-Anmeldung das Dashboard öffnen und den ersten Seitenaufbau als Aufwärmlauf verwerfen.
+2. Mit vorhandenem Cache neu laden. Navigation Timing des Hauptfensters für das Ladeereignis verwenden. Ab 200 ms nach dem Ladebefehl in etwa 100-ms-Schritten bis zum vollständigen Dokument, dem ersten Snapshot und der sichtbaren Online-Kennung prüfen. Ab Version 2 die Kennung im isolierten Dokument beobachten. Die Bereitschaftszeit enthält das Abfrageintervall und den Messkanal.
+3. Zwei Sekunden stabilisieren lassen. Den Zuwachs der Prozess-CPU über zehn Sekunden anhand von Android-Prozessstatistiken erfassen. Anschließend PSS aus `dumpsys meminfo` für Fully und die erfassten WebView-Prozesse summieren. Heap und Netzwerkanfragen aus CDP, Elementzahl aus Hauptdokument und Frame. In keinem gültigen Lauf trat eine JavaScript-Ausnahme auf.
+4. Eine im Manifest nicht vorhandene Testaktion fünfmal mit 200 ms Abstand senden. Bis zur negativen Quittung über `onAck` messen und je Lauf den Median bilden. Der Versuch prüft den Weg zwischen Dashboard, Server und Dashboard. Geräte- und HA-Schaltzeiten sind darin nicht enthalten.
+5. Die Serien wurden nacheinander gemessen. Einen unterbrochenen Versuch mit abgeschaltetem Display und einen Lauf mit aktivem Bildschirmschoner ausschließen. Nach den Messungen abmelden, die ursprüngliche Lovelace-Anzeige wiederherstellen und die unveränderte Start-URL, Tab 0 und den aktiven Bildschirmschoner kontrollieren. Der Test war keine 24-Stunden-Messung.

@@ -7,6 +7,12 @@ Auf noraserver bestanden 37 Python-Tests einschließlich Playwright mit Chrome u
 - Bei der unabhängigen Prüfung wurden die Bindung an die Dashboard-Generation, die einmalige Portübergabe und die Prüfung nach abgelehntem Wiederaufbau ergänzt. Die Regressionstests decken Löschung und Wiederanlage, Import, laufende OAuth-Vorgänge, parallele Sitzungen, abgelehnte Handshakes, erneute Initialisierung, Abmeldung und Widerruf ab.
 - Die alte Konfiguration wurde auf eine Basis mit ID-gebundenen Altadressen überführt. Eine neue Initialisierung aus derselben Datenbank behielt die Konfiguration. Die Migration lässt Dokumente und Versionshistorie unverändert.
 
+## Produktives Update auf 2.0.0
+
+Nach der HA-Teilsicherung wurde die GitHub-App über den Supervisor von 1.0.1 auf 2.0.0 aktualisiert. Die bisherige erste Adresse wurde automatisch zur Basis. Healthcheck 200, Anmeldung beider aktiven Anzeigen per Weiterleitung, Verwaltungs-API am Dashboard-Port 404. Watchdog und automatischer Start blieben aktiv.
+
+Die beiden veröffentlichten Dashboards `fire` und `schlafzimmer` waren gleichzeitig in einem Browserprofil über dieselbe Basis erreichbar. Beide erhielten jeweils einen eigenen WebSocket und einen Snapshot. Beide Dokumente hatten eine opake Origin. Die drei bzw. sechs Live-Dateien stimmten bytegenau mit der Sicherung überein. Manifeste, Rechte, gemeinsame Dateien, Revisionen und Versionslisten waren gleich. Beide lokalen Schriften der Schlafzimmeransicht luden. Der bereits fehlende Vorhersagewert blieb unverfügbar. Die Prüfung änderte keine Rollen oder Geräte. Beide Abmeldungen lieferten 204. [Ergebnisse auf dem Fire HD 8](architecture-benchmark.md#fire-hd-8-von-2017-mit-fully-kiosk-browser).
+
 # Prüfbericht vom 21. Dezember 2026
 
 Ergänzend liegt ein [Vergleich auf dem echten Fire HD 8 von 2017 mit Fully Kiosk Browser](fire-2017.md) vor.
