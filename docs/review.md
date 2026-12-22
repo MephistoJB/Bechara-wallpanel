@@ -1,3 +1,12 @@
+# Prüfung von 2.0.0 am 22. Dezember 2026
+
+Auf noraserver bestanden 37 Python-Tests einschließlich Playwright mit Chrome und sechs Node-Tests. Ruff und die statische Prüfung auf ES5 und Browser-APIs für Chrome 60 und 74 bestanden. Die neue Auslieferung wurde mit echter HTTP- und WebSocket-Schicht auf Loopback und simulierter Home-Assistant-Gegenseite geprüft. [A/B-Vergleich samt Grenzen](architecture-benchmark.md).
+
+- Eine neue ID war ohne Konfigurationsänderung unmittelbar nach Veröffentlichung verfügbar. URL und Kopierschaltfläche folgten dem Aktivierungsstatus. Der Test ersetzt die Systemzwischenablage an der Browsergrenze.
+- Im selben Browserprofil waren gleichzeitig zwei Sitzungen mit getrennten Cookies und Berechtigungen aktiv. Das Test-Dashboard mit Steuerungsrecht erhielt eine positive Antwort. Das andere erhielt für denselben Befehl eine Ablehnung. Der opake Frame hatte keinen Zugriff auf Eltern-DOM, Cookies und Origin-Speicher.
+- Bei der unabhängigen Prüfung wurden die Bindung an die Dashboard-Generation, die einmalige Portübergabe und die Prüfung nach abgelehntem Wiederaufbau ergänzt. Die Regressionstests decken Löschung und Wiederanlage, Import, laufende OAuth-Vorgänge, parallele Sitzungen, abgelehnte Handshakes, erneute Initialisierung, Abmeldung und Widerruf ab.
+- Die alte Konfiguration wurde auf eine Basis mit ID-gebundenen Altadressen überführt. Eine neue Initialisierung aus derselben Datenbank behielt die Konfiguration. Die Migration lässt Dokumente und Versionshistorie unverändert.
+
 # Prüfbericht vom 21. Dezember 2026
 
 Ergänzend liegt ein [Vergleich auf dem echten Fire HD 8 von 2017 mit Fully Kiosk Browser](fire-2017.md) vor.

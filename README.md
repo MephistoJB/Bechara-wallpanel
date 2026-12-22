@@ -8,24 +8,20 @@ Vorausgesetzt sind Supervisor, eine unterstützte Core-Version mit PKCE, Ingress
 
 1. [Repository in Home Assistant hinzufügen](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FMephistoJB%2FBechara-wallpanel) oder unter **Einstellungen → Apps → App-Store → ⋮ → Repositories** die URL `https://github.com/MephistoJB/Bechara-wallpanel` eintragen.
 2. **Bechara Wallpanel** aus diesem Repository installieren. Der Supervisor baut das Image und lädt dafür das Basisimage und Python-Wheels. Für den laufenden Betrieb genügen Home Assistant und das lokale Netz. Beim Wechsel von einer lokalen Installation zuerst [Daten sichern und übertragen](docs/operations.md#wechsel-von-der-lokalen-installation).
-3. [Optionen](wallpanel/DOCS.md) prüfen, **Beim Booten starten** und **Watchdog** einschalten und die App starten. Eine neue Dashboard-ID kann ohne Neubau angelegt werden. Eine zusätzliche Host-Zuordnung erfordert das Speichern der App-Optionen und einen App-Neustart.
-4. Über **Benutzeroberfläche öffnen** gelangst du in die Verwaltung. Optional die Seitenleiste aktivieren. Der Supervisor stellt diese Verknüpfung über Ingress bereit. Niemals eine URL mit einem Ingress-Sitzungspfad als Lesezeichen speichern.
+3. [Optionen](wallpanel/DOCS.md) prüfen, **Beim Booten starten** und **Watchdog** einschalten und die App starten. Unter **Benutzeroberfläche öffnen → Dashboards → Basis-URL** die gemeinsame, vom Tablet erreichbare Adresse einmal speichern. Optional die Seitenleiste aktivieren. Keine Ingress-Sitzungsadresse als Lesezeichen verwenden.
+4. Eine Anzeige im Editor **veröffentlichen** und bei Bedarf **aktivieren**. **URL kopieren** liefert die vollständige Adresse. Weitere Dashboards benötigen keine neuen App-Optionen, DNS-Einträge, Proxyregeln oder Neustarts.
 
-### Beispiel für einen vorhandenen TLS-Proxy
+### Beispiel für den Direktzugriff
 
-```yaml
-ha_internal: http://homeassistant:8123
-ha_url: https://ha.example.org
-allow_http: false
-session_days: 90
-dashboards:
-  - id: fire
-    origin: https://wohnzimmer.example.org
-  - id: kitchen
-    origin: https://kueche.example.org
-```
+Bei ausdrücklich aktiviertem HTTP im vertrauenswürdigen LAN ergibt die Basis `http://homeassistant:9128` für die jeweiligen IDs diese Links.
 
-Die Adressen sind Beispiele. `ha_internal` ist die Basis von Core im App-Netz, `ha_url` die im Browser erreichbare HA-Anmeldung. Alle Adressen ohne Pfad und ohne Zugangsdaten eintragen. Der Proxy muss den externen Host mit ggf. abweichendem Port erhalten und WebSocket-Upgrade erlauben. Die öffentliche URL lautet dann etwa `https://wohnzimmer.example.org/dashboard/fire/`. Ohne Zuordnung bleibt das Dashboard gesperrt. Details zu HTTP und zum sicheren Proxybetrieb stehen im [Sicherheitskonzept](docs/security.md).
+- `http://homeassistant:9128/dashboard/fire/`
+- `http://homeassistant:9128/dashboard/schlafzimmer/`
+- `http://homeassistant:9128/dashboard/kueche/`
+
+Für HTTPS beispielsweise `https://panel.example.org` als Basis eintragen. Der vorhandene Proxy muss alle Routen einschließlich `/frame/`, Host mit externem Port und WebSocket-Upgrade samt Subprotokoll erhalten. `ha_internal` bezeichnet Core im App-Netz. Die HA-Anmeldung unter `ha_url` benötigt einen separaten Hostnamen. Interne Dateipfade vertraulich behandeln. Siehe [Sicherheitskonzept](docs/security.md).
+
+**Update von 1.x** – [Sicherung und Migration](docs/operations.md#update-von-1x-auf-20) beachten. Alte Tabs vor dem Update schließen. Die erste konfigurierte Adresse wird automatisch zur Basis. Dateien, Rechte und Versionen bleiben erhalten. Nur die Host-Seite hält die Verbindung. Das Dashboard läuft isoliert und verwendet weiterhin die Wallpanel-API. Der [Performancevergleich](docs/architecture-benchmark.md) zeigt die Kosten der Sandbox.
 
 ## Ein Dashboard im eigenen Thread erstellen
 
@@ -49,6 +45,8 @@ uv venv --python 3.13
 uv pip install -r wallpanel/requirements.txt pytest pytest-asyncio playwright ruff
 CHROME=chrome .venv/bin/python -m pytest -q
 node --test tests/client.test.cjs
+npm install --prefix generated/compat eslint@9 eslint-plugin-compat@6.2.1
+node tests/webview.cjs
 .venv/bin/ruff check tests tools wallpanel
 .venv/bin/python tools/benchmark.py --channel chrome
 ```

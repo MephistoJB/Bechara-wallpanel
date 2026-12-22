@@ -2,7 +2,7 @@
 
 ## Eigenes Dashboard
 
-1. Im Ingress ein Dashboard anlegen oder „Zuhause“ duplizieren. Eine eigene, für dieses Dashboard reservierte Origin gemäß Installationsanleitung konfigurieren. Die Vorschau enthält Testdaten.
+1. Im Ingress ein Dashboard anlegen oder „Zuhause“ duplizieren. Unter **Basis-URL** die gemeinsame Adresse prüfen. Die Vorschau enthält Testdaten.
 2. Unter Zugriffsberechtigungen mindestens den Testbenutzer auswählen. Zum Schalten braucht auch ein Administrator eine ausdrückliche Steuerfreigabe. Für Wandgeräte möglichst einen eigenen HA-Benutzer mit minimalen Rechten verwenden.
 3. In der Entitätsauswahl einen Temperatursensor mit Alias `temp`, Leserecht und Transformation `temperature` hinzufügen. Eine Lampe als `lamp` mit Lese- und Steuerrecht sowie der Aktion `lamp_toggle` für `toggle` eintragen. Im Referenz-Dashboard heißen die beiden Lichtkennungen `light` und `light_toggle`.
 4. Als `index.html` zum Beispiel folgenden Inhalt speichern.
@@ -48,7 +48,7 @@ Lokale Dateien relativ zum Dashboard verlinken, etwa `assets/logo.png` oder `sha
 
 ## Bibliothek
 
-`/client.js` eröffnet einmal pro Dokument eine WebSocket-Verbindung zum relativen Pfad `ws`. Auf HTTPS verwendet sie WSS. Sie liest keine Cookies oder Zugangsdaten aus JavaScript. Alle Registrierungen gelten bis zum Verlassen der Seite. Daher jedes Element und jeden Handler einmal beim Start registrieren.
+Die Host-Seite öffnet einen WebSocket pro Anzeige unter `/dashboard/<id>/ws`, bei HTTPS mit WSS. `/client.js` verbindet sich im isolierten Dokument über einen MessageChannel mit der Host-Seite. Das unten beschriebene API bleibt unverändert. Im lokalen Einzeltest ohne Frame übernimmt die Bibliothek den Test-WebSocket selbst. Produktive Dashboard-Dateien laufen nur im Frame. Die Sandbox erlaubt weder Cookie- und Storage-Zugriff noch direkte Netzwerk-APIs. Für dynamische Inhalte die Wallpanel-API und für Cover den relativen Pfad `cover/<alias>?v=…` verwenden. Interne Adressen sind vertraulich und können verfallen. Sie liest keine Cookies oder Zugangsdaten aus JavaScript. Alle Registrierungen gelten bis zum Verlassen der Seite. Daher jedes Element und jeden Handler einmal beim Start registrieren.
 
 | Aufruf | Verhalten |
 |---|---|
@@ -57,7 +57,7 @@ Lokale Dateien relativ zum Dashboard verlinken, etwa `assets/logo.png` oder `sha
 | `Wallpanel.action(id, params)` | Sendet eine vorab freigegebene Aktion, etwa `Wallpanel.action('volume', {volume_level:0.25})`. Parameter sind bei einfachen Aktionen optional. `false` bedeutet offline, `true` bedeutet abgesendet. |
 | `Wallpanel.onAck(fn)` | Empfängt Quittungen mit `id`, `ok` und im Fehlerfall `error`. Das Abonnement liefert den tatsächlichen Gerätezustand. |
 
-Vor dem ersten Snapshot gilt `connecting`. Bei `offline` bleiben die letzten Werte sichtbar, als veraltet markiert. Verbindungsversuche erfolgen nach 1, 2, 4 Sekunden bis maximal 60 Sekunden plus weniger als 500 ms Zufallsanteil. Befehle werden nie nachgesendet. Bei `expired` (4401), `revoked` (4403) oder `published` (4410) endet der automatische Neuaufbau. Manuell wieder öffnen und gegebenenfalls anmelden. Ein abgelehnter Handshake liefert dem Browser oft nur einen allgemeinen Netzwerkfehler. Bei anhaltendem Offline-Status URL und Berechtigungen prüfen und erneut öffnen. Siehe auch [Protokoll und Transformationen](stream.md).
+Vor dem ersten Snapshot gilt `connecting`. Bei `offline` bleiben die letzten Werte sichtbar, als veraltet markiert. Verbindungsversuche erfolgen nach 1, 2, 4 Sekunden bis maximal 60 Sekunden plus weniger als 500 ms Zufallsanteil. Befehle werden nie nachgesendet. Bei `expired` (4401), `revoked` (4403) oder `published` (4410) endet der automatische Neuaufbau. Manuell wieder öffnen und gegebenenfalls anmelden. Bei einer wiederholt gescheiterten Verbindung prüft die Host-Seite den Sitzungsstatus mit einem geschützten Aufruf. Bei gesperrtem oder ausgetauschtem Stand beendet sie die Versuche und zeigt eine Schaltfläche zum Neuladen. Bei anhaltendem Offline-Status URL und Berechtigungen prüfen und erneut öffnen. Siehe auch [Protokoll und Transformationen](stream.md).
 
 ## Fully Kiosk Browser
 
@@ -71,10 +71,10 @@ Vor dem ersten Snapshot gilt `connecting`. Bei `offline` bleiben die letzten Wer
 
 | Umgebung | Prüfumfang und Stand |
 |---|---|
-| Chrome 159 auf macOS, 1280 × 800 CSS-Pixel | Lokaler Playwright-Test mit simulierten Zuständen bestanden, einschließlich einer Lichtaktion und 20 Änderungen. [Messwerte](benchmark.md) |
+| Chrome 159 auf macOS, 1280 × 800 CSS-Pixel | Zwei Sitzungen, opake Frames, Anfragen, Berechtigungen, Aktion und Wiederverbindung mit simuliertem HA getestet. [Architekturvergleich](architecture-benchmark.md) |
 | Fire HD 8 (2018), Fully, Fire OS 6 oder 7 | Zielgerät. Echte WebView-Version erfassen. Anmeldung, HTTPS/WSS, Wiederanlauf, Touchbedienung und 24 Stunden Laufzeit am Gerät offen. |
 | Ältere Android-WebViews, Chromium 60 und 74 | Statische Prüfung für Chrome 60 und 74 bestanden. ES5-Syntax, Flexbox ohne gap, Range, SVG und WebSockets geprüft. Login der installierten HA-Version gesondert prüfen. Kein bestätigter Mindeststand. |
-| Fire HD 8 (2017), Android 8.1.0, Fully 1.61.4, WebView 138 | [Gerätevergleich](fire-2017.md) mit drei Messpaaren. Anmeldung und Datenverbindung bestätigt. Einige SVG-Symbole fehlten im Screenshot. |
+| Fire HD 8 (2017), Android 8.1.0, Fully 1.61.4, WebView 138 | [Gerätevergleich](fire-2017.md) der Version 1.0.1 mit drei Messpaaren. Anmeldung und Datenverbindung bestätigt. Einige SVG-Symbole fehlten im Screenshot. |
 | Aktuelles Android System WebView mit Fully | Kontrollgruppe. Gleiche Prüfungen wie auf Fire OS einschließlich Sitzungswiderruf und Aufwachen. |
 
 Die native Auflösung 1280 × 800 kann etwa 853 × 533 CSS-Pixeln entsprechen. Für einen Größenvergleich `--width 853 --height 533` im Benchmark verwenden. Die Referenz verwendet relative Spaltenbreiten und Höhen, mindestens 44 CSS-Pixel hohe Bedienelemente und eine gestapelte Ansicht auf schmalen Displays. Die Darstellung bleibt ohne Unterstützung für `accent-color` funktionsfähig. Ein geänderter User-Agent oder Viewport emuliert weder die WebView-Engine noch den Arbeitsspeicher des Fire HD.

@@ -2,7 +2,7 @@
 
 ## Datenfluss
 
-Der Browser öffnet einen WebSocket zum Dashboard. Für jeden Client hält das Backend einen eigenen [WebSocket zu Home Assistant](https://contributors.home-assistant.io/core/internals/websocket-api/) mit den Zugangsdaten des angemeldeten Benutzers. Das kostet etwas mehr Speicher auf dem Server, trennt jedoch Benutzer, Abonnements und Caches. Der Supervisor-Zugang hat hier keine Funktion.
+Die Host-Seite öffnet einen WebSocket zum Dashboard. Der Server prüft Host, Origin, Sitzung, Dashboard und das an Sitzung und Veröffentlichung gebundene WebSocket-Subprotokoll. Das isolierte Dashboard kommuniziert nur über seinen eigenen MessagePort mit der Host-Seite. Diese reicht ausschließlich geprüfte Aktionsnachrichten an den Server weiter. Für jeden Client hält das Backend einen eigenen [WebSocket zu Home Assistant](https://contributors.home-assistant.io/core/internals/websocket-api/) mit den Zugangsdaten des angemeldeten Benutzers. Das kostet etwas mehr Speicher auf dem Server, trennt jedoch Benutzer, Abonnements und Caches. Der Supervisor-Zugang hat hier keine Funktion.
 
 Das Backend abonniert mit `subscribe_entities` nur die explizit lesbaren Entitäten. Ohne solche Entitäten sendet es kein Abonnement, da eine leere Filterliste alle Zustände liefern könnte. Home Assistant prüft seinerseits die Leserechte. Das Backend führt hinzugefügte, geänderte und entfernte Zustände und Attribute in einem Cache zusammen. Der Client bekommt daraus nur die freigegebenen und bereits formatierten Werte. Er muss weder Rohdaten zusammenführen noch Datums- oder Zahlenbibliotheken laden.
 
@@ -82,7 +82,7 @@ JSON-Textnachrichten in UTF-8. Die ersten beiden Zeilen zeigen Servermeldungen, 
 
 `p` kann bei parameterlosen Aktionen entfallen. `ack` bestätigt den Aufruf, der Gerätezustand folgt aus dem Abonnement. Fehler sind `denied` (nicht erlaubt oder ungültig), `busy` (Verbindung fehlt oder acht Aufrufe offen), `failed` (HA lehnt ab), `offline` oder `timeout` (Ausgang ungewiss). Befehle werden nicht automatisch wiederholt. Pro Verbindung sind maximal zwölf Nachrichten pro Sekunde und 2048 Zeichen pro Befehl zulässig. Das Überschreiten der Frequenz schließt die Verbindung mit Code 1008.
 
-Bei `online:false` Werte als veraltet markieren und Bedienung sperren. Der Server baut die Verbindung zu Home Assistant mit exponentieller Wartezeit von 1 bis 60 Sekunden erneut auf und sendet nach erneuter Anmeldung und Subscription ein frisches `init`. Bei unterbrochener Browserverbindung übernimmt die Clientbibliothek den Neuaufbau. Es gibt kein regelmäßiges Entitäts-Polling.
+Bei `online:false` Werte als veraltet markieren und Bedienung sperren. Der Server baut die Verbindung zu Home Assistant mit exponentieller Wartezeit von 1 bis 60 Sekunden erneut auf und sendet nach erneuter Anmeldung und Subscription ein frisches `init`. Bei unterbrochener Browserverbindung übernimmt die Host-Seite den Neuaufbau. Es gibt kein regelmäßiges Entitäts-Polling.
 
 ## Prüfung
 

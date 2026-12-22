@@ -2,11 +2,11 @@
 
 ## Projekt
 
-Bechara Wallpanel ist ein Home-Assistant-Add-on zur zentralen Verwaltung und Auslieferung individuell entwickelter HTML-Dashboards. Der [Projektauftrag](./Projektauftrag.md) ist die maßgebliche Spezifikation für Implementierung, Abnahme und Dokumentation. Bei Architekturentscheidungen hat die Ressourcenschonung des Dashboard-Clients Vorrang. Das primäre Zielgerät ist das Fire HD 8 (2018).
+Bechara Wallpanel ist ein Home-Assistant-Add-on zur zentralen Verwaltung und Auslieferung individuell entwickelter HTML-Dashboards. Der [Projektauftrag](./Projektauftrag.md) ist die maßgebliche Spezifikation für Implementierung, Abnahme und Dokumentation. Bei Architekturentscheidungen hat die Ressourcenschonung des Dashboard-Clients Vorrang. Das primäre Zielgerät ist das Fire HD 8 (2017) mit Fully Kiosk Browser. Auch das Modell von 2018 berücksichtigen.
 
 ## Einzelne Dashboards
 
-Bei jedem Auftrag zum Erstellen oder Bearbeiten eines Dashboards zuerst [dashboards/AGENTS.md](dashboards/AGENTS.md) lesen, auch wenn der Thread im Projektstamm startet. Pro Dashboard genau einen Ordner `dashboards/<id>/` führen. In bestehenden Ordnern zuerst die zugehörige README lesen. Die lokale Arbeit an einer Anzeige erfordert keinen Umbau der App. Die ausgelieferte Beispielquelle `wallpanel/example/` bleibt dabei unverändert.
+Bei jedem Auftrag zum Erstellen oder Bearbeiten eines Dashboards zuerst [dashboards/AGENTS.md](dashboards/AGENTS.md) lesen, auch wenn der Thread im Projektstamm startet. Pro Dashboard genau einen Ordner `dashboards/<id>/` führen. In bestehenden Ordnern zuerst die zugehörige README lesen. Die lokale Arbeit an einer Anzeige erfordert keinen Umbau der App. Direktadressen entstehen aus einer zentralen Basis-URL und `/dashboard/<id>/`. Die Basis-URL in Ingress verwalten. Keine einzelnen Hostzuordnungen anlegen. Die ausgelieferte Beispielquelle `wallpanel/example/` bleibt dabei unverändert.
 
 ## Arbeitsumgebung
 
@@ -17,7 +17,7 @@ Bei jedem Auftrag zum Erstellen oder Bearbeiten eines Dashboards zuerst [dashboa
 
 ## Architektur und Sicherheit
 
-- Trenne Administration, Backend und Dashboard-Client. Schütze die Administration über Ingress und verwende getrennte Origins und eine Sandbox für die Editor-Vorschau gemäß Projektauftrag.
+- Trenne Administration, Backend und Dashboard-Client. Schütze die Administration über Ingress. Nur die vertrauenswürdige Host-Seite darf WebSockets öffnen. Dashboard-Dateien ausschließlich mit opaker Origin in einer Sandbox ausführen. Die Editor-Vorschau bleibt separat isoliert. Pfade allein trennen keine Rechte. Siehe [Sicherheitskonzept](docs/security.md).
 - Liefere handgeschriebenes HTML, statisches CSS und Vanilla JavaScript aus. Halte den Dashboard-Client frei von Frameworks und generischen Renderern.
 - Bereite Daten serverseitig auf und prüfe dort Sitzungen, Dashboard-Berechtigungen sowie Entitäts- und Aktionsfreigaben. Halte Home-Assistant-Tokens serverseitig und führe Aktionen möglichst im Kontext des authentifizierten Benutzers aus.
 - Verwende eine persistente WebSocket-Verbindung pro Dashboard-Client. Sende beim Verbindungsaufbau einen Snapshot, danach nur Änderungen. Verwende kein regelmäßiges Entitäts-Polling.
@@ -51,9 +51,11 @@ uv venv --python 3.13
 uv pip install -r wallpanel/requirements.txt pytest pytest-asyncio playwright ruff
 CHROME=chrome .venv/bin/python -m pytest -q
 node --test tests/client.test.cjs
+node tests/webview.cjs
 .venv/bin/ruff check tests tools wallpanel
 .venv/bin/python tools/benchmark.py --channel chrome --screenshot /private/tmp/fire.png
 .venv/bin/python tools/benchmark.py --channel chrome --width 853 --height 533
+.venv/bin/python -m tools.compare_arch --rounds 3 --idle 6 --clicks 20
 ```
 
 Die produktive App kommt aus dem öffentlichen [GitHub-Repository](https://github.com/MephistoJB/Bechara-wallpanel). Der Supervisor baut das Image auf Home Assistant OS. Vor Änderungen `ha_get_app` für `7b2c0a54_bechara_wallpanel` prüfen. Für neue App-Versionen nach freigegebenem Push, Store-Aktualisierung und Sicherung `ha_manage_app(slug="7b2c0a54_bechara_wallpanel", action="update")` verwenden. Der Vorgang kann den Betrieb unterbrechen. Status, Healthcheck, Ingress und direkten Login verifizieren. Die frühere lokale App `local_bechara_wallpanel` wurde deinstalliert. Für den laufenden Betrieb ausschließlich die GitHub-App verwenden. Siehe [Betrieb](docs/operations.md) und [Prüfbericht](docs/review.md).

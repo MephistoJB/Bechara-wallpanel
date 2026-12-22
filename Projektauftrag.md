@@ -4,7 +4,7 @@ Projektauftrag: Bechara Wallpanel – High-Performance Home Assistant Add-on
 
 Entwickle ein eigenständiges, produktionsreifes Home-Assistant-Add-on zur zentralen Verwaltung und Bereitstellung individuell entwickelter HTML-Dashboards.
 
-Die absolute Entwicklungsprämisse ist die Minimierung des Ressourcenverbrauchs auf den anzeigenden Client-Geräten. Das primäre Zielgerät ist ein Amazon Fire HD 8 aus dem Jahr 2018 mit 1,5 GB RAM, einem MediaTek-Quad-Core-Prozessor und einer nativen Bildschirmauflösung von 1280 × 800 Pixeln.
+Die absolute Entwicklungsprämisse ist die Minimierung des Ressourcenverbrauchs auf den anzeigenden Client-Geräten. Das primäre Zielgerät ist ein Amazon Fire HD 8 aus dem Jahr 2017 mit Fully Kiosk Browser. Berücksichtige auch das Modell von 2018 mit 1,5 GB RAM, einem MediaTek-Quad-Core-Prozessor und einer nativen Bildschirmauflösung von 1280 × 800 Pixeln.
 
 Das Add-on soll ausdrücklich kein weiteres generisches Dashboard-Framework und keine Alternative zur grafischen Lovelace-Kartenkonfiguration darstellen. Stattdessen sollen vollständig individuell entwickelte, handgeschriebene HTML-Dashboards zentral verwaltet und bereitgestellt werden.
 
@@ -112,6 +112,8 @@ Beispielhafte Verzeichnisstruktur:
   configuration/
   database/
 
+Alle Anzeigen verwenden eine gemeinsame, in der grafischen Verwaltung änderbare Basis-URL. Nach dem Veröffentlichen und Aktivieren ist die Adresse sofort verfügbar. Eine neue ID erfordert keine Konfigurationsdatei, keinen DNS- oder Proxy-Eingriff und keinen Neustart. Zeige den Status bei Entwurf, Deaktivierung und fehlender Basis verständlich an. Übernimm frühere Adressen, Inhalte, Versionen, Rechte und Optionen automatisch.
+
 Beispielhafte Aufrufpfade:
 
 /dashboard/living-room/
@@ -136,7 +138,7 @@ Die Administrationsoberfläche soll folgende Bereiche enthalten.
 * Dashboard anlegen, bearbeiten, duplizieren und löschen.
 * Dashboard aktivieren und deaktivieren.
 * Veröffentlichungsstatus anzeigen.
-* Dashboard-URL kopieren.
+* Vollständige Dashboard-URL nur für aktive Veröffentlichungen kopieren.
 * Dashboard-Vorschau öffnen.
 * Zeitpunkt der letzten Änderung.
 * Anzahl aktiver verbundenen Clients.
@@ -525,7 +527,7 @@ Behandle individuell hochgeladenen HTML- und JavaScript-Code als potenziell ausf
 
 Isoliere Administrationsoberfläche, Dashboard-Ausführung und Editor-Vorschau voneinander. Verwende geeignete getrennte Origins, abgesicherte Schnittstellen und sandboxed Vorschauen, sodass Dashboard-Code insbesondere keine administrativen Ingress-Berechtigungen oder fremden Dashboard-Sitzungen übernehmen kann.
 
-Berücksichtige, dass unterschiedliche URL-Pfade allein keine vollständige Browser-Sicherheitsgrenze darstellen.
+Unterschiedliche Pfade sind keine Sicherheitsgrenze. Nur die minimale, vertrauenswürdige Host-Seite hält eine WebSocket-Verbindung. Führe individuell veröffentlichten Code in einem Sandbox-Iframe mit opaker Origin aus. Binde den Nachrichtenkanal an genau diesen Frame und erlaube ausschließlich definierte Aktionen im jeweiligen Benutzerkontext. Trenne OAuth-Vorgänge, Sitzungen und Dateirechte je Dashboard. Schütze auch gleichzeitig geöffnete Anzeigen und neu vergebene IDs vor der Übernahme früherer Rechte. Die Wallpanel-API und das Erscheinungsbild vorhandener Anzeigen bleiben erhalten.
 
 Entwickle ein nachvollziehbares Sicherheitsmodell für lokale und über einen Reverse-Proxy erreichbare Installationen.
 
@@ -591,7 +593,7 @@ Erstelle ein nachvollziehbares Benchmarkverfahren zum Vergleich zwischen:
 1. Einem nativen Home-Assistant-Lovelace-Dashboard.
 2. Einem vergleichbaren individuell entwickelten Bechara-Wallpanel-Dashboard.
 
-Vergleiche bei möglichst identischer Funktionalität und visueller Komplexität:
+Vergleiche auch die Ausführung der gleichen Anzeige vor und nach Einführung der Sandbox. Erfasse zusätzliche Prozesse und alle Dokumente. Vergleiche bei möglichst identischer Funktionalität und visueller Komplexität:
 
 * RAM-Verbrauch.
 * Durchschnittliche CPU-Auslastung.

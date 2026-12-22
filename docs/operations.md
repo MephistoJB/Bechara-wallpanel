@@ -46,6 +46,14 @@ Der Supervisor führt die lokale App und die GitHub-App als getrennte Installati
 4. Über Ingress Freigaben und Dateien kontrollieren. Healthcheck, Anmeldung, Live-Daten und Abmelden an der bisherigen Dashboard-Adresse testen. Für die neue Installation eine eigene HA-Sicherung anlegen. Die lokale Sicherung und ihre Versionshistorie gehören weiterhin zur lokalen App.
 5. Um bei Problemen zurückzuwechseln, zuerst neue Änderungen sichern, die GitHub-App samt Autostart und Watchdog deaktivieren und stoppen. Falls die lokale App noch installiert ist, mit dem bisherigen Port und den ursprünglichen Starteinstellungen wieder starten. Nach einer Deinstallation zuerst die gesicherten lokalen Quellen unter `/addons/bechara_wallpanel/` bereitstellen, den Store neu laden und gezielt die lokale App aus der zugehörigen HA-Sicherung wiederherstellen. Die alte Sicherung enthält nur den Stand vor dem Wechsel.
 
+## Update von 1.x auf 2.0
+
+Sichere die App mit Home Assistant. Schließe vor dem Wechsel alle noch geöffneten Dashboard-Seiten von 1.x. Bereits ausgeführter Code lässt sich durch den Server nicht nachträglich isolieren. Bei unklarer Vertrauenslage die Websitedaten der bisherigen Dashboard-Hosts löschen und neu anmelden. Prüfe bei Proxybetrieb die Weiterleitung einschließlich `/frame/` und WebSocket-Subprotokoll. Vertrauliche Pfade aus den Protokollen ausschließen.
+
+Beim ersten Start speichert die App die erste alte Adresse als Basis sowie zusätzliche, an die ursprünglichen IDs gebundene Alias-Adressen in einer eigenen SQLite-Tabelle. Die Supervisor-Liste `dashboards` bleibt für diesen einmaligen Import lesbar. Änderungen danach in Ingress unter **Basis-URL** vornehmen. Bei unzulässigen Adressen bleibt der Direktzugriff gesperrt, die Verwaltung bleibt erreichbar. Neuinstallationen richten dort die Adresse einmalig ein. Eine spätere Speicherung ersetzt die Alias-Adressen und widerruft nicht mehr passende Sitzungen. Alte Cookies gelten nur für die jeweils zugehörige ID und Adresse.
+
+Prüfe nach dem Start die aktiven URLs, öffne sie in neuen Tabs und vergleiche Freigaben, Dateistände und Verbindungen. Bei einer Rückkehr zu 1.x die passende App-Sicherung mit zugehöriger Version verwenden und neuere Änderungen gesondert sichern. Ein ZIP enthält keine Basis-URL.
+
 ## Änderungen und Updates
 
 Eine Änderung am HTML-Dashboard benötigt keinen App-Neubau. Der Dateistand wird beim Veröffentlichen als separates Live-Dokument gespeichert. Verbundene Referenzclients zeigen bei geänderten Dateien die Option zum Laden der neuen Version. Durch die URL des Dashboards wird jeweils der aktuelle Stand geholt. Nach regulären Statusmeldungen findet kein Neuladen statt.
@@ -63,4 +71,4 @@ Für ein App-Update die Versionsnummer in `wallpanel/config.yaml` erhöhen und `
 | Daten veraltet | Unter Diagnose HA-Verbindung prüfen. Bei Proxybetrieb WebSocket-Upgrade und ausreichend lange Leerlaufzeit konfigurieren. |
 | Keine Cover oder Werte | Entitäts-ID, Leserechte, freigegebene Attribute und Verfügbarkeit in HA prüfen. Cover erfordern cover_version und ein geeignetes Bild vom HA-Medienproxy. |
 | Speichern abgelehnt | Bei paralleler Bearbeitung eigene Änderungen separat sichern und aktuelle Revision neu öffnen. Dateinamen, Größen, eindeutige Aliase und Parametergrenzen prüfen. |
-| Neustart schlägt fehl | App-Protokoll, eindeutige Hostnamen, HTTPS-Vorgaben, Plattenplatz und Schema prüfen. Zugriffstoken und private URLs nicht in Supportausgaben übernehmen. |
+| Neustart schlägt fehl | App-Protokoll, Basis-URL und separaten HA-Anmeldehost, HTTPS-Vorgaben, Plattenplatz und Schema prüfen. Zugriffstoken und private URLs nicht in Supportausgaben übernehmen. |
