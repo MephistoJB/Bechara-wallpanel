@@ -1,7 +1,7 @@
 name: Bechara Wallpanel
 description: Individuelle HTML-Dashboards mit Home-Assistant-Anmeldung und Echtzeitdaten
 slug: bechara_wallpanel
-version: "1.0.1"
+version: "2.0.0"
 url: https://github.com/MephistoJB/Bechara-wallpanel
 arch: [amd64, aarch64]
 startup: application
@@ -24,6 +24,7 @@ options:
   ha_url: http://homeassistant.local:8123
   allow_http: false
   session_days: 90
+  # One-time upgrade input for Supervisor installations running 1.x.
   dashboards: []
 schema:
   ha_internal: url

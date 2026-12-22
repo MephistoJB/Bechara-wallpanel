@@ -1,0 +1,4 @@
+configuration:
+  dashboards:
+    name: Legacy settings for the 1.x upgrade
+    description: Leave empty on new installations. Configure the base URL in the Wallpanel web interface. Existing mappings are imported once.
