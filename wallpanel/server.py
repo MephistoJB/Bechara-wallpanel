@@ -2,6 +2,7 @@
 
 import asyncio
 import gzip
+import hmac
 import json
 import logging
 import mimetypes
@@ -17,6 +18,7 @@ from PIL import Image
 
 from . import stream
 from .auth import Auth, allowed, digest, rpc
+from .isolation import FRAME, binding, frame_policy, shell
 from .storage import MB, ROOT, Store, archive, decode, optimize, require, unpack
 
 LOG = logging.getLogger(__name__)
@@ -85,9 +87,19 @@ def app(admin=False):
         h["Referrer-Policy"] = "no-referrer"
         h["X-Content-Type-Options"] = "nosniff"
         if not admin:
-            h["Cross-Origin-Resource-Policy"] = "same-origin"
+            frame = request.path.startswith("/frame/")
+            h["Cross-Origin-Resource-Policy"] = (
+                "cross-origin"
+                if frame or request.path == "/client.js"
+                else "same-origin"
+            )
+            if frame and request.path.endswith((".woff", ".woff2", ".ttf", ".otf")):
+                h["Access-Control-Allow-Origin"] = "null"
+            h["Permissions-Policy"] = (
+                "camera=(), microphone=(), geolocation=(), payment=()"
+            )
             h["Cross-Origin-Opener-Policy"] = "same-origin"
-            h["X-Frame-Options"] = "DENY"
+            h["X-Frame-Options"] = "SAMEORIGIN" if frame else "DENY"
 
     application.on_response_prepare.append(secure)
     return application
@@ -127,6 +139,7 @@ class Server:
     def __init__(self, store, options, http, supervisor):
         self.store, self.http, self.supervisor = store, http, supervisor
         self.clients = {}
+        self.grants = {}
         self.auth = Auth(store, options, http, self.disconnect)
         self.admin = app(True)
         self.public = app()
@@ -135,6 +148,7 @@ class Server:
         r.add_get("/health", self.health)
         r.add_get("/callback", self.auth.callback)
         r.add_get("/client.js", self.library)
+        r.add_get(FRAME + "{path:.*}", self.frame)
         r.add_get("/dashboard/{key}/{path:.*}", self.dashboard)
         r.add_post("/dashboard/{key}/logout", self.logout)
         self.client_js = (ROOT / "client.js").read_bytes()
@@ -164,6 +178,11 @@ class Server:
         while True:
             await asyncio.sleep(15)
             active = {sid for sid, _ in self.clients.values()}
+            for tag, (sid, deadline) in list(self.grants.items()):
+                if sid not in self.store.sessions or (
+                    deadline < time.monotonic() and sid not in active
+                ):
+                    self.grants.pop(tag, None)
 
             async def check(sid, s, active=active):
                 try:
@@ -264,7 +283,7 @@ class Server:
             ]
             dashboards = []
             for key, doc in docs.items():
-                origin = self.auth.origins.get(key)
+                origin = self.auth.base_url if doc["enabled"] and doc["live"] else ""
                 dashboards.append(
                     {
                         "id": key,
@@ -279,6 +298,7 @@ class Server:
             return web.json_response(
                 {
                     "dashboards": dashboards,
+                    "base_url": self.auth.base_url,
                     "sessions": sessions,
                     "clients": clients,
                     "ha": True,
@@ -317,6 +337,20 @@ class Server:
 
     async def write(self, b):
         op = b["op"]
+        if op == "base_url":
+            try:
+                self.auth.set_base_url(b.get("base_url"))
+            except ValueError:
+                return web.json_response(
+                    {
+                        "error": "Basis-URL prüfen. Nur Host und optionaler Port, ohne Pfad oder Zugangsdaten. HA-Anmeldehost getrennt halten und HTTP nur bei aktivierter Freigabe verwenden."
+                    },
+                    status=400,
+                )
+            for sid, session in list(self.store.sessions.items()):
+                if not self.auth.permits(session["dashboard"], session["origin"]):
+                    await self.auth.revoke(sid)
+            return web.json_response({"ok": True})
         if op == "optimize":
             data = await asyncio.to_thread(
                 optimize, decode(b["data"]), b["width"], b["height"]
@@ -363,14 +397,7 @@ class Server:
 
     async def logout(self, request):
         key = request.match_info["key"]
-        if request.headers.get("Origin") != self.auth.origin(request, key):
-            raise web.HTTPForbidden()
-        sid = digest(self.auth.read(request, key, "sid"))
-        if self.store.sessions.get(sid, {}).get("dashboard") == key:
-            await self.auth.revoke(sid)
-        response = web.Response(status=204)
-        self.auth.cookie(response, key, "sid", "", 0)
-        return response
+        return await self.auth.logout(request, key, self.auth.origin(request, key))
 
     async def dashboard(self, request):
         key, path = request.match_info["key"], request.match_info["path"]
@@ -378,57 +405,112 @@ class Server:
         doc = self.store.boards().get(key)
         if not doc or not doc["enabled"] or not doc["live"]:
             raise web.HTTPNotFound()
-        if path == "ws" and request.headers.get("Origin") != origin:
+        if request.raw_path.split("?", 1)[0] != f"/dashboard/{key}/{path}":
+            raise web.HTTPNotFound()
+        if path == "ws" and request.headers.getall("Origin", []) != [origin]:
             raise web.HTTPForbidden()
         sid = digest(self.auth.read(request, key, "sid"))
         try:
-            s, doc, control = await self.auth.ensure(sid, key)
+            s, doc, control = await self.auth.ensure(sid, key, origin)
         except web.HTTPUnauthorized:
             if not path:
-                raise self.auth.start(key)
+                raise self.auth.start(key, origin)
             raise
+        if not path:
+            self.grants[binding(sid, doc, "frame")] = sid, time.monotonic() + 90
+            return shell(sid, doc, origin)
+        if path not in ("ws", "check"):
+            raise web.HTTPNotFound()
         m = doc["manifest"]
-        if path == "ws":
-            if sum(owner == sid for owner, _ in self.clients.values()) >= 8:
-                raise web.HTTPTooManyRequests()
-            ws = web.WebSocketResponse(max_msg_size=4096, heartbeat=45, compress=False)
-            await ws.prepare(request)
-            now = time.time()
-            stats = {
-                "dashboard": key,
-                "user": s["user"],
-                "agent": request.headers.get("User-Agent", "")[:250],
-                "connected": now,
-                "last": now,
-                "messages": 0,
-                "bytes": 0,
-                "reconnects": s["connections"],
-                "errors": 0,
-                "online": False,
-            }
-            s["connections"] += 1
-            self.clients[ws] = sid, stats
+        proof = binding(sid, doc, "socket")
+        if path == "check":
+            if request.headers.get("X-Wallpanel-View") != proof:
+                raise web.HTTPConflict()
+            return web.Response(status=204)
+        if request.headers.getall("Sec-WebSocket-Protocol", []) != [proof]:
+            raise web.HTTPForbidden()
+        if sum(owner == sid for owner, _ in self.clients.values()) >= 8:
+            raise web.HTTPTooManyRequests()
+        ws = web.WebSocketResponse(
+            protocols=[proof], max_msg_size=4096, heartbeat=45, compress=False
+        )
+        await ws.prepare(request)
+        now = time.time()
+        stats = {
+            "dashboard": key,
+            "user": s["user"],
+            "agent": request.headers.get("User-Agent", "")[:250],
+            "connected": now,
+            "last": now,
+            "messages": 0,
+            "bytes": 0,
+            "reconnects": s["connections"],
+            "errors": 0,
+            "online": False,
+        }
+        s["connections"] += 1
+        self.clients[ws] = sid, stats
+        self.grants[binding(sid, doc, "frame")] = sid, time.monotonic() + 90
 
-            def valid():
-                return (
-                    self.store.sessions.get(sid) is s
-                    and s["expires"] > time.time()
-                    and self.store.docs.get(key) is doc
-                    and allowed(m, s["user"], s["admin"]) == (True, control)
+        def valid():
+            return (
+                self.store.sessions.get(sid) is s
+                and self.auth.permits(key, origin)
+                and s["expires"] > time.time()
+                and self.store.docs.get(key) is doc
+                and allowed(m, s["user"], s["admin"]) == (True, control)
+            )
+
+        try:
+            if not valid():
+                await ws.close(code=4403)
+            else:
+                await stream.serve(
+                    ws, self.http, self.auth.ha, s, m, control, stats, valid
                 )
+        finally:
+            self.clients.pop(ws, None)
+        return ws
 
-            try:
-                if not valid():
-                    await ws.close(code=4403)
-                else:
-                    await stream.serve(
-                        ws, self.http, self.auth.ha, s, m, control, stats, valid
-                    )
-            finally:
-                self.clients.pop(ws, None)
-            return ws
+    async def frame(self, request):
+        key, tag, path = (request.match_info[k] for k in ("key", "tag", "path"))
+        origin = self.auth.origin(request, key)
+        doc = self.store.boards().get(key)
+        if (
+            not doc
+            or not doc["enabled"]
+            or not doc["live"]
+            or len(tag) != 64
+            or not tag.isascii()
+        ):
+            raise web.HTTPNotFound()
+        # Opaque documents cannot depend on third-party cookies. A read-only
+        # resource grant identifies exactly one session and published version.
+        sid, deadline = self.grants.get(tag, (None, 0))
+        if (
+            not sid
+            or sid not in self.store.sessions
+            or "Service-Worker" in request.headers
+            or not hmac.compare_digest(binding(sid, doc, "frame"), tag)
+            or (
+                deadline < time.monotonic()
+                and not any(owner == sid for owner, _ in self.clients.values())
+            )
+        ):
+            raise web.HTTPForbidden()
+        session, current, _ = await self.auth.ensure(sid, key, origin)
+        if current is not doc:
+            raise web.HTTPConflict()
         if path.startswith("cover/"):
-            data = await stream.cover(self.http, self.auth.ha, s, m, path[6:])
+            data = await stream.cover(
+                self.http, self.auth.ha, session, doc["manifest"], path[6:]
+            )
+            if (
+                self.store.sessions.get(sid) is not session
+                or self.store.docs.get(key) is not doc
+                or not self.auth.permits(key, origin)
+            ):
+                raise web.HTTPForbidden()
             return web.Response(body=data, content_type="image/jpeg")
         path = path or "index.html"
         data = (
@@ -438,16 +520,12 @@ class Server:
         )
         if data is None:
             raise web.HTTPNotFound()
-        ws_origin = origin.replace("http", "ws", 1)
-        csp = (
-            "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
-            "img-src 'self' data:; media-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
-            "object-src 'none'; form-action 'none'; worker-src 'none'; connect-src 'self' "
-            + ws_origin
-        )
-        return static(
-            request, path, decode(data), DENIED if path.endswith(".svg") else csp
-        )
+        csp = DENIED
+        if path.endswith(".html"):
+            if request.headers.get("Sec-Fetch-Dest", "iframe") != "iframe":
+                raise web.HTTPForbidden()
+            csp = frame_policy(origin, key, tag)
+        return static(request, path, decode(data), csp)
 
 
 async def main():

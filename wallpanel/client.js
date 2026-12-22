@@ -4,6 +4,7 @@
   if (window.Wallpanel) return;
   var listeners = Object.create(null), values = Object.create(null);
   var statuses = [], acks = [], status = 'connecting', socket;
+  var framed = window.parent && window.parent !== window;
   var delay = 1000, retry, stopped = false;
   var url = window.location.href.split(/[?#]/)[0].replace(/^http/, 'ws').replace(/[^/]*$/, 'ws');
 
@@ -55,8 +56,21 @@
     delay = Math.min(delay * 2, 60000);
   }
 
+  function bridge() {
+    var channel = new MessageChannel();
+    var port = channel.port1;
+    socket = {readyState:1, send:function (data) { port.postMessage(data); },
+      close:function () { port.close(); }};
+    port.onmessage = function (event) {
+      if (typeof event.data === 'string') return receive(event);
+      changeStatus({4401:'expired',4403:'revoked',4410:'published'}[event.data] || 'offline');
+    };
+    window.parent.postMessage(window.location.pathname, window.location.protocol + '//' + window.location.host, [channel.port2]);
+  }
+
   function connect() {
     if (stopped || socket) return;
+    if (framed) return bridge();
     clearTimeout(retry);
     try { socket = new WebSocket(url); } catch (e) { return closed({}); }
     socket.onmessage = receive;
@@ -79,6 +93,7 @@
   window.addEventListener('online', connect);
   window.addEventListener('pageshow', connect);
   window.addEventListener('pagehide', function () {
+    if (framed) { changeStatus('offline'); return; }
     clearTimeout(retry);
     if (socket) {
       socket.onclose = socket.onmessage = null;

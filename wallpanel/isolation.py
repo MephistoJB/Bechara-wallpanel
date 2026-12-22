@@ -1,0 +1,59 @@
+"""Trusted shell and narrow, independent bindings for sockets and frame files."""
+
+import base64
+import hashlib
+import hmac
+
+from aiohttp import web
+
+from .storage import ROOT
+
+HOST_JS = (ROOT / "host.js").read_text()
+SCRIPT_HASH = base64.b64encode(hashlib.sha256(HOST_JS.encode()).digest()).decode()
+HOST = """<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wallpanel</title><link rel="icon" href="data:,">
+<style>body{margin:0;background:#111}iframe{position:fixed;width:100%%;height:100%%;border:0}
+button{position:fixed;top:8px;right:8px;min-height:44px}</style></head>
+<body><iframe id="panel" title="Dashboard" sandbox="allow-scripts" referrerpolicy="no-referrer"
+data-frame="%s" data-proof="%s"></iframe>
+<button hidden id="refresh">Dashboard neu laden</button>
+<script>%s</script></body></html>"""
+FRAME = "/frame/{key}/{tag}/"
+
+
+def binding(sid, doc, scope):
+    # The cookie digest never leaves the server. An asset grant cannot be
+    # replayed as a WebSocket protocol or exchanged for an OAuth credential.
+    message = f"{scope}:{doc['manifest']['id']}:{doc.get('generation', 0)}:{doc.get('publication', 0)}"
+    return hmac.digest(sid.encode(), message.encode(), "sha256").hex()
+
+
+def shell(sid, doc, origin):
+    path = FRAME.format(key=doc["manifest"]["id"], tag=binding(sid, doc, "frame"))
+    proof = binding(sid, doc, "socket")
+    ws = origin.replace("http", "ws", 1)
+    csp = (
+        "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; "
+        f"script-src 'sha256-{SCRIPT_HASH}'; style-src 'unsafe-inline'; img-src data:; "
+        f"frame-src {origin}{path}; connect-src {ws} {origin}/dashboard/"
+    )
+    response = web.Response(
+        text=HOST % (path, proof, HOST_JS),
+        content_type="text/html",
+        headers={"Content-Security-Policy": csp},
+    )
+    response.enable_compression()
+    return response
+
+
+def frame_policy(origin, key, tag):
+    source = origin + FRAME.format(key=key, tag=tag)
+    return (
+        "sandbox allow-scripts; default-src 'none'; base-uri 'none'; "
+        "frame-ancestors 'self'; form-action 'none'; connect-src 'none'; "
+        "worker-src 'none'; frame-src 'none'; child-src 'none'; "
+        f"script-src 'unsafe-inline' {origin}/client.js {source}; "
+        f"style-src 'unsafe-inline' {source}; img-src {source} data:; "
+        f"font-src {source} data:; media-src {source} data:"
+    )

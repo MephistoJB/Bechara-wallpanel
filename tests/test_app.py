@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import io
 import json
+import re
 import sqlite3
 import time
 from urllib.parse import parse_qs, urlsplit
@@ -112,15 +113,16 @@ async def site(monkeypatch, tmp_path):
 
 
 async def login(client, calls, code="user", key="fire"):
-    host = {"Host": key + ".example"}
+    host = HOST.copy()
     r = await client.get("/dashboard/" + key + "/", headers=host, allow_redirects=False)
     assert r.status == 302
     q = parse_qs(urlsplit(r.headers["Location"]).query)
     assert q["code_challenge_method"] == ["S256"]
-    nonce = r.cookies["__Host-wp_login"].value
+    login_name = "__Host-wp_login_" + key + "_" + q["state"][0]
+    nonce = r.cookies[login_name].value
     path = "/callback?state=" + q["state"][0] + "&code=" + code
     assert (await client.get(path, headers=host)).status == 403
-    h = dict(host, Cookie="__Host-wp_login=" + nonce)
+    h = dict(host, Cookie=login_name + "=" + nonce)
     r = await client.get(path, headers=h, allow_redirects=False)
     assert (await client.get(path, headers=h)).status == 403
     if r.status == 403:
@@ -134,9 +136,21 @@ async def login(client, calls, code="user", key="fire"):
         .rstrip("=")
         == q["code_challenge"][0]
     )
-    cookie = r.cookies["__Host-wp_sid"]
+    name = "__Host-wp_sid_" + key
+    cookie = r.cookies[name]
     assert cookie["secure"] and cookie["httponly"] and cookie["samesite"] == "Lax"
-    return dict(host, Cookie="__Host-wp_sid=" + cookie.value)
+    return dict(host, Cookie=name + "=" + cookie.value)
+
+
+async def shell_info(c, h, key="fire"):
+    r = await c.get("/dashboard/" + key + "/", headers=h)
+    assert r.status == 200
+    html = await r.text()
+    assert "<iframe" in html and 'sandbox="allow-scripts"' in html
+    assert "allow-same-origin" not in html and "private" not in html
+    return re.search('data-frame="([^"]+)"', html)[1], re.search(
+        'data-proof="([^"]+)"', html
+    )[1]
 
 
 async def test_auth_and_refresh(site):
@@ -149,10 +163,15 @@ async def test_auth_and_refresh(site):
     assert all(r.status == 200 for r in responses)
     assert sum(b.get("grant_type") == "refresh_token" for b in calls) == 1
     assert s["access_token"] == "renewed"
-    data = await responses[0].read()
+    frame, _proof = await shell_info(c, h)
+    assert (await c.get(BASE + "index.html", headers=h)).status == 404
+    assert "no-store" in responses[0].headers["Cache-Control"]
+    resource = await c.get(frame, headers=HOST)
+    assert "sandbox allow-scripts" in resource.headers["Content-Security-Policy"]
+    data = await resource.read()
     assert data == decode(svc.store.docs["fire"]["live"]["index.html"])
-    etag = responses[0].headers["ETag"]
-    assert (await c.get(BASE, headers={**h, "If-None-Match": etag})).status == 304
+    etag = resource.headers["ETag"]
+    assert (await c.get(frame, headers={**h, "If-None-Match": etag})).status == 304
     s.update(renew=0, refresh_token="invalid")
     assert (await c.get(BASE + "style.css", headers=h)).status == 401
     assert not svc.store.sessions
@@ -178,11 +197,20 @@ async def test_ingress_and_files(site, monkeypatch):
     assert (await admin.post("/api", headers=ADMIN, json=doc)).status == 400
     doc.update(revision=doc["revision"] + 1, publish=True)
     assert (await admin.post("/api", headers=ADMIN, json=doc)).status == 200
-    assert (await (await c.get(BASE + "assets/new.png", headers=h)).read()) == b"asset"
+    frame, _ = await shell_info(c, h)
+    assert (
+        await (await c.get(frame + "assets/new.png", headers=HOST)).read()
+    ) == b"asset"
+    assert (
+        await c.get(
+            frame + "dashboard.js", headers={**HOST, "Service-Worker": "script"}
+        )
+    ).status == 403
     assert (await c.get(BASE + "assets/new.png", headers=HOST)).status == 401
     assert (await c.post(BASE + "logout", headers=h)).status == 403
     assert (await c.post(BASE + "logout", headers=dict(h, Origin=ORIGIN))).status == 204
     assert (await c.get(BASE + "assets/new.png", headers=h)).status == 401
+    assert (await c.get(frame + "assets/new.png", headers=HOST)).status == 403
     monkeypatch.setattr(server, "INGRESS", "172.30.32.2")
     assert (await admin.get("/api", headers=ADMIN)).status == 403
 
@@ -196,7 +224,14 @@ async def test_parallel_acl(site):
     svc.store.change(dict(op="save", publish=True, **doc))
     h2 = await login(c, calls, "guest", "two")
     assert h2
-    assert (await c.get(BASE, headers=h2)).status == 404
+    frame1, p1 = await shell_info(c, h)
+    frame2, p2 = await shell_info(c, h2, "two")
+    assert frame1 != frame2 and p1 != p2
+    assert (await c.get(frame1.replace("/fire/", "/two/"), headers=h2)).status == 403
+    assert (
+        await c.get(BASE + "check", headers={**h2, "X-Wallpanel-View": p1})
+    ).status == 401
+    assert (await c.get(BASE, headers=h2, allow_redirects=False)).status == 302
     assert (await c.get(BASE + "style.css", headers=dict(h2, **HOST))).status == 401
     for headers in [
         h,
@@ -205,9 +240,20 @@ async def test_parallel_acl(site):
     ]:
         with pytest.raises(aiohttp.WSServerHandshakeError):
             await c.ws_connect(BASE + "ws", headers=headers)
-    first = await c.ws_connect(BASE + "ws", headers=h, origin=ORIGIN)
+    both = dict(HOST, Cookie=h["Cookie"] + "; " + h2["Cookie"])
+    for protocol, origin in [
+        (p2, ORIGIN),
+        (p1, "null"),
+        (p1, "https://other.example"),
+        (frame1.split("/")[-2], ORIGIN),
+    ]:
+        with pytest.raises(aiohttp.WSServerHandshakeError):
+            await c.ws_connect(
+                BASE + "ws", headers=both, origin=origin, protocols=[protocol]
+            )
+    first = await c.ws_connect(BASE + "ws", headers=both, origin=ORIGIN, protocols=[p1])
     second = await c.ws_connect(
-        "/dashboard/two/ws", headers=h2, origin="https://two.example"
+        "/dashboard/two/ws", headers=both, origin=ORIGIN, protocols=[p2]
     )
     for ws in (first, second):
         assert (await ws.receive_json(timeout=3))["t"] == "init"

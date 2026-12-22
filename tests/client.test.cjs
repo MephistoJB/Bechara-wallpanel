@@ -43,10 +43,11 @@ function boot() {
 }
 
 test('library and dashboard fit their source budgets',()=>{
-  assert(Buffer.byteLength(source)<10000);
+  const hostBytes = fs.statSync('wallpanel/host.js').size;
+  assert(Buffer.byteLength(source)+hostBytes<10000);
   const bytes=['wallpanel/client.js',...['index.html','style.css','dashboard.js']
     .map(name=>'wallpanel/example/'+name)].reduce((n,path)=>n+fs.statSync(path).size,0);
-  assert(bytes<50000);
+  assert(bytes+hostBytes<50000);
 });
 
 test('one socket, snapshot, delta, acknowledgement, stale data and reconnect',()=>{
