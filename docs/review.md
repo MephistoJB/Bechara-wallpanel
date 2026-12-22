@@ -15,9 +15,13 @@ Die lokale App `local_bechara_wallpanel` wurde über Supervisor unter Home Assis
 
 ## Umstellung auf das GitHub-Repository
 
-Der Supervisor hat Version 1.0.1 aus dem öffentlichen Repository gebaut. Die GitHub-App `7b2c0a54_bechara_wallpanel` wurde zunächst ohne externen Port gestartet. Die Verwaltungsübersicht der lokalen App zeigte ein aktiviertes und veröffentlichtes Dashboard, keine gemeinsamen Dateien und keine offenen Sitzungen. Die drei Quelldateien des Entwurfs stimmten bytegenau mit den ausgelieferten Dateien überein. Das mitgelieferte Beispiel entsprach dem ursprünglichen Dateistand. Der gespeicherte Entwurf mit allen Entitäten und Benutzerrechten wurde auf der neuen Installation als Revision 2 veröffentlicht. Der Vorgänger ist dort das frisch installierte Beispiel. Historische Zeitstempel verbleiben in der alten Installation.
+Der Supervisor hat Version 1.0.1 aus dem öffentlichen Repository gebaut. Die GitHub-App `7b2c0a54_bechara_wallpanel` wurde zunächst ohne externen Port gestartet. Die Verwaltungsübersicht der lokalen App zeigte ein aktiviertes und veröffentlichtes Dashboard, keine gemeinsamen Dateien und keine offenen Sitzungen. Die drei Quelldateien des Entwurfs stimmten bytegenau mit den ausgelieferten Dateien überein. Das mitgelieferte Beispiel entsprach dem ursprünglichen Dateistand. Der gespeicherte Entwurf mit allen Entitäten und Benutzerrechten wurde auf der neuen Installation als Revision 2 veröffentlicht. Der Vorgänger ist dort das frisch installierte Beispiel. Die historischen Zeitstempel sind in der Sicherung der lokalen App enthalten.
 
 Anschließend wurde die lokale App gestoppt und auf manuellen Start ohne Watchdog gesetzt. Die GitHub-App übernahm Port 9128, Optionen, Autostart und Watchdog. Supervisor meldete `started`. Der Healthcheck ergab 200, die Verwaltung am Dashboard-Port 404 und der unangemeldete Dashboard-Aufruf 302. Der Ingress-Abgleich bestätigte Manifest, Dateien und Freigaben. Nach der Anmeldung kamen ein WebSocket und ein vollständiger Snapshot zustande. Alle drei Live-Dateien bestanden den erneuten Bytevergleich. Abmeldung ergab 204, danach war das Stylesheet mit 401 geschützt. Für beide Installationen wurde jeweils eine separate HA-Teilsicherung erfolgreich erstellt.
+
+### Bereinigung am 22. Dezember 2026
+
+Nach Prüfung beider HA-Sicherungen wurden die lokalen App-Quellen separat archiviert, die lokale App deinstalliert und ihr Quellordner aus der Add-ons-Freigabe entfernt. Nach dem Neuladen zeigte der Supervisor im Store und unter den installierten Apps nur die GitHub-Version von Bechara Wallpanel. Ingress, Berechtigungen, Anmeldung, ein vollständiger Snapshot über einen WebSocket und die Abmeldung wurden erneut geprüft. Alle drei ausgelieferten Dashboard-Dateien entsprachen dem gesicherten Stand.
 
 ## Automatisierte Abnahme
 

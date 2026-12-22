@@ -56,7 +56,7 @@ node --test tests/client.test.cjs
 .venv/bin/python tools/benchmark.py --channel chrome --width 853 --height 533
 ```
 
-Die produktive App kommt aus dem öffentlichen [GitHub-Repository](https://github.com/MephistoJB/Bechara-wallpanel). Der Supervisor baut das Image auf Home Assistant OS. Vor Änderungen `ha_get_app` für `7b2c0a54_bechara_wallpanel` prüfen. Für neue App-Versionen nach freigegebenem Push, Store-Aktualisierung und Sicherung `ha_manage_app(slug="7b2c0a54_bechara_wallpanel", action="update")` verwenden. Der Vorgang kann den Betrieb unterbrechen. Status, Healthcheck, Ingress und direkten Login verifizieren. Die lokale Installation `local_bechara_wallpanel` ist als Rückfall gestoppt. Beide verwenden denselben Port. Siehe [Betrieb](docs/operations.md) und [Prüfbericht](docs/review.md).
+Die produktive App kommt aus dem öffentlichen [GitHub-Repository](https://github.com/MephistoJB/Bechara-wallpanel). Der Supervisor baut das Image auf Home Assistant OS. Vor Änderungen `ha_get_app` für `7b2c0a54_bechara_wallpanel` prüfen. Für neue App-Versionen nach freigegebenem Push, Store-Aktualisierung und Sicherung `ha_manage_app(slug="7b2c0a54_bechara_wallpanel", action="update")` verwenden. Der Vorgang kann den Betrieb unterbrechen. Status, Healthcheck, Ingress und direkten Login verifizieren. Die frühere lokale App `local_bechara_wallpanel` wurde deinstalliert. Für den laufenden Betrieb ausschließlich die GitHub-App verwenden. Siehe [Betrieb](docs/operations.md) und [Prüfbericht](docs/review.md).
 
 ### Lokale Dashboard-Werkzeuge
 
