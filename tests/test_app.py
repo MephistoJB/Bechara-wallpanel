@@ -305,10 +305,11 @@ def test_recovery_and_migration(tmp_path):
         dict(op="save", publish=True, **{**d, "files": {"index.html": encode(b"next")}})
     )
     s.db.execute("DROP INDEX by_document")
+    s.db.execute("DROP TABLE notes")
     s.db.execute("PRAGMA user_version=1")
     s.db.close()
     s = Store(path)
-    assert s.db.execute("PRAGMA user_version").fetchone() == (2,)
+    assert s.db.execute("PRAGMA user_version").fetchone() == (3,)
     assert s.sessions["key"]["user"] == A
     s.change({"op": "restore", "id": "fire", "version": s.versions("fire")[0]["id"]})
     assert s.docs["fire"]["files"] == d["files"]

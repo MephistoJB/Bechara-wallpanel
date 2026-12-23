@@ -11,7 +11,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-from . import stream
+from . import documentation, stream
 
 ROOT = Path(__file__).parent
 MB = 1024**2
@@ -165,9 +165,11 @@ class Store:
     def __init__(self, path):
         self.db = db = sqlite3.connect(path)
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version > 2:
+        if version > 3:
             raise RuntimeError("Newer database format")
         with db:
+            # sqlite3's legacy mode doesn't start a transaction for DDL.
+            db.execute("BEGIN")
             if version == 0:
                 db.execute("CREATE TABLE documents(id PRIMARY KEY, body TEXT)")
                 db.execute(
@@ -178,6 +180,9 @@ class Store:
             if version < 2:
                 db.execute("CREATE INDEX IF NOT EXISTS by_document ON versions(id,num)")
                 db.execute("PRAGMA user_version=2")
+            if version < 3:
+                db.execute(documentation.SCHEMA)
+                db.execute("PRAGMA user_version=3")
         self.docs = {
             k: json.loads(v) for k, v in db.execute("SELECT id,body FROM documents")
         }
@@ -230,6 +235,7 @@ class Store:
                 if k != "@":
                     doc.setdefault("generation", old.get("generation", 0))
                     if doc.get("deleted"):
+                        self.db.execute("DELETE FROM notes WHERE board=?", (k,))
                         doc["generation"] += 1
                 doc.update(updated=now, revision=old.get("revision", 0) + 1)
                 self.db.execute(

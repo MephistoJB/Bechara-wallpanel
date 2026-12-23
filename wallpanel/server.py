@@ -16,7 +16,7 @@ from pathlib import Path
 from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, web
 from PIL import Image
 
-from . import stream
+from . import documentation, stream
 from .auth import Auth, allowed, digest, reject_embedded_login, rpc
 from .isolation import FRAME, binding, frame_policy, shell
 from .storage import MB, ROOT, Store, archive, decode, optimize, require, unpack
@@ -246,9 +246,10 @@ class Server:
         if request.remote != INGRESS or not uid:
             raise web.HTTPForbidden()
         path = request.match_info["path"] or "index.html"
+        notes = documentation.ROUTE.fullmatch(path)
         if request.method == "POST":
             if (
-                path != "api"
+                (path != "api" and not notes)
                 or request.headers.get("X-Wallpanel") != "1"
                 or request.content_type != "application/json"
             ):
@@ -261,6 +262,8 @@ class Server:
                 raise web.HTTPForbidden()
             if path == "api/catalog":
                 return await self.catalog(api, users)
+        if notes:
+            return await documentation.handle(request, self.store, notes[1])
         if request.method == "POST":
             return await self.write(await request.json())
         if path == "preview":
