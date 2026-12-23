@@ -1,3 +1,10 @@
+# 2.5.0
+
+- Eigene To-dos je Dashboard. Der Meldelink öffnet ein Formular für unterwegs, der optionale Tablet-Link blendet „Problem melden“ ein. Die normale Dashboard-Adresse bleibt unverändert.
+- Die Verwaltung zeigt offene Aufgaben, Prioritäten und den Dashboard-Stand zur Meldung. Suche, Status, Lösung, Wiederöffnung und „Für Codex kopieren“ unterstützen die spätere Bearbeitung.
+- Die vorhandene Dashboard-Anmeldung reicht zum Melden. Nur Administratoren verwalten die Liste. Die Home-Assistant-To-do-Entitäten bleiben unabhängig.
+- Vor dem Update die App sichern. Das neue SQLite-Schema 4 wird automatisch eingerichtet. Für die Rückkehr zu 2.4.0 die vorherige Sicherung verwenden.
+
 # 2.4.0
 
 - Direktabos für alle Dashboards. Im Editor unter **Entitäten & Aktionen** sind für Wetterentitäten die drei Folgetage und für To-do-Listen die ersten zehn offenen Aufgabentitel wählbar.

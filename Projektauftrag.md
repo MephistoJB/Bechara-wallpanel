@@ -200,6 +200,10 @@ Ergänze im Editor jedes Dashboards einen eigenen Reiter für durchsuchbare Wart
 
 Speichere Einträge getrennt von Quelltexten und Veröffentlichungen in der App-Sicherung. Keine Auslieferung an Anzeige, Vorschau oder Dashboard-ZIP. Keine zusätzlichen Prozesse, Abfragen oder Ressourcen für Tablet-Clients.
 
+5.6 Eigene To-dos je Dashboard
+
+Ermögliche berechtigten Nutzern über eine feste URL pro Dashboard und einen optionalen Meldeknopf das Erfassen von Problemen. Das reine Öffnen einer Adresse darf keine Aufgabe anlegen. Lade das Meldeformular nur bei Bedarf. Halte die Liste von HA-Aufgaben und vom Datenstrom der Anzeige getrennt. Nur Administratoren können Aufgaben lesen, priorisieren, bearbeiten und mit dokumentiertem Ergebnis abschließen. Ermögliche die spätere gezielte Bearbeitung durch Codex über Ingress. Meldungen selbst erteilen keine Aufträge.
+
 6. Authentifizierung über Home Assistant
 
 Home Assistant bleibt die zentrale Instanz für die Benutzerverwaltung und Authentifizierung.

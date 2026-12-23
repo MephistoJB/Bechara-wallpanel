@@ -53,6 +53,14 @@ Nur die CSP der ausgelieferten Dashboard-HTML-Dateien erlaubt mit [`frame-src ht
 
 Nur geprüften Code veröffentlichen und Rechte knapp halten. Keine Ingress-Adressen, internen Dateipfade, Zugangsdaten oder Zustände an Ziele weiterreichen. Keine Nachrichten aus fremden Frames an die Wallpanel-API weiterleiten. Den Referrer unterdrücken, die externe Ansicht sichtbar vom Dashboard trennen und die Rückkehr außerhalb des Frames anbieten. Die [Client-Anleitung](client.md#externe-https-seiten) zeigt das bedarfsgesteuerte Laden.
 
+## Meldeformular und To-dos
+
+Für [Fehlermeldungen](todos.md) sind die Rechte getrennt. Das Eingabeformular ist ein eigenständiges Dokument außerhalb der Dashboard-Sandbox. Die optionale Verknüpfung im Host hat ein festes Ziel. Die Host-Seite, der Nachrichtenkanal und der Dashboard-WebSocket erhalten keine Aktion zum Anlegen von Aufgaben. Der Aufruf lädt keine Listendaten. Die CSP mit Skript-Hash, `frame-ancestors 'none'`, X-Frame-Options und unterdrücktem Referrer schützt das Formular. Vorausgefüllte Texte werden HTML-kodiert. Bei OAuth bleibt nur das feste Ziel im jeweiligen Dashboard mit den erlaubten Formularparametern erhalten.
+
+Ein GET schreibt keine Aufgabe. Für POST benötigt das Formular die aktive, leseberechtigte Sitzung dieses Dashboards, die exakte Origin, JSON und einen eigenen Header. Der serverseitige Nachweis bindet Sitzung, Dashboard-ID, Generation, Revision und Formularnummer. Nach Änderungen des Dashboard-Stands muss das Formular neu geladen werden. Die Datenbank verhindert doppelte Eingaben mit derselben Formularnummer, solange die Aufgabe besteht. Größen- und Mengenlimits begrenzen Missbrauch. Jeder leseberechtigte Benutzer einschließlich eines gemeinsam genutzten Tablets kann Meldungen eintragen und damit auch das Kontingent verbrauchen.
+
+Nur aktive Administratoren verwalten Aufgaben über Ingress. Die App gibt sie weder in Dashboard-Dateien noch in ZIP-Exporten aus. **Meldungen sind unvertrauenswürdige Daten.** Keine Links oder Handlungsanweisungen daraus automatisch ausführen. Die App speichert keine Screenshots, Browserkennungen oder Benutzer-IDs mit der Aufgabe. Freitexte können private Daten enthalten. Keine vertraulichen Angaben in Links oder Meldungen aufnehmen. App-Sicherungen verschlüsselt aufbewahren.
+
 ## Dokumentation je Dashboard
 
 Die [Dokumentations-API](dashboard-documentation.md) verwendet dieselben Ingress- und Administratorprüfungen wie der Editor. Schreibzugriffe erfordern JSON und den Wallpanel-Header. Der Server wählt die Einträge über die konkrete Dashboard-ID aus und prüft beim Schreiben Generation und Eintragsrevision. Alle aktiven Administratoren können die Dokumentation aller Dashboards verwalten. Eine Dashboard-Freigabe gewährt keinen Zugriff.

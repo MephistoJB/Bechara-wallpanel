@@ -6,6 +6,8 @@ Ab Version 2.1.0 unterstützen alle veröffentlichten Dashboards [externe HTTPS-
 
 Ab 2.2.0 hat jedes Dashboard einen eigenen Reiter [Dokumentation](docs/dashboard-documentation.md). Dort finden Administratoren und Codex Hinweise zu Integrationen, Abhängigkeiten und geprüften Lösungen. Vor dem Update wegen des neuen SQLite-Schemas die App sichern.
 
+Ab 2.5.0 können Nutzer über einen [Meldelink für ihr Dashboard](docs/todos.md) Probleme vom Handy oder Tablet aus erfassen. Administratoren und Codex können die Aufgaben später gezielt bearbeiten. Vor dem Update die App einschließlich der Datenbank sichern.
+
 ## Installation unter Home Assistant OS
 
 Vorausgesetzt sind Supervisor, eine unterstützte Core-Version mit PKCE, Ingress-Benutzer-ID und gefiltertem `subscribe_entities` sowie amd64 oder aarch64. Getesteter Versionsstand und Grenzen stehen im [Prüfbericht](docs/review.md).

@@ -10,6 +10,14 @@ Die Administration unter **Weboberfläche öffnen** ist über Ingress für aktiv
 4. Im Editor unter **Entitäten & Aktionen** die Beispiel-IDs ersetzen und unter **Zugriffsberechtigungen** Benutzer und gewünschte Rollen wählen. **Speichern** übernimmt Rechte sofort. **Veröffentlichen** schaltet die Dateien frei. Bei einem deaktivierten Dashboard zusätzlich **Aktivieren** wählen.
 5. Mit **URL kopieren** den Link, etwa `http://homeassistant:9128/dashboard/fire/`, öffnen und über HA anmelden. In **Diagnose** Verbindung und Sitzungen prüfen. Beim Gerätewechsel die Sitzung widerrufen. Standardlaufzeit 90 Tage, konfigurierbar über `session_days`.
 
+## Probleme melden ab 2.5.0
+
+Unter **Dashboards → Bearbeiten → To-dos** den **Meldelink** für das Handy oder den **Tablet-Link** für die Anzeige mit zusätzlichem Meldeknopf kopieren. Für die normale Anzeige bleibt die Adresse gleich. Auf dem Handy müssen Dashboard und Home Assistant erreichbar sein. Die App richtet keinen Fernzugriff ein.
+
+Für eine Meldung genügt nach der Dashboard-Anmeldung ein Titel. Bereich, Priorität und Details sind optional. Erst **Meldung senden** legt die Aufgabe an. Keine Geheimnisse eintragen. Nur Administratoren sehen die Liste. Die Übersicht zeigt die Anzahl der unerledigten Aufgaben. Beim Abschließen Lösung und Test dokumentieren.
+
+Vor dem Wechsel auf Datenbankschema 4 eine App-Sicherung erstellen. Sie enthält auch die To-dos. Dashboard-ZIPs lassen die To-dos aus. Beim Löschen eines Dashboards werden seine Meldungen entfernt.
+
 ## Direktabos ab 2.4.0
 
 Unter **Entitäten & Aktionen** die gewünschte Quelle hinzufügen, einen eigenen Alias vergeben und unter **Aufbereitung** das passende Direktabo wählen. Nur **Lesen** aktivieren und Attribute leer lassen. Im Dashboard wie gewohnt mit `Wallpanel.subscribe(alias, callback)` empfangen. Das erste Ergebnis und ein nicht verfügbares Abo können `null` sein.

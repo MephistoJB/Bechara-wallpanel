@@ -1,5 +1,9 @@
 # Dashboard und Tablet
 
+## Meldeknopf und Handy-Link
+
+Ab 2.5.0 zeigt die Host-Seite mit `/dashboard/<id>/?report=1` einen Meldeknopf unten rechts. Für das Handy öffnet `/dashboard/<id>/report` direkt das Formular. Im Editor unter **To-dos** beide URLs kopieren. Die Anzeige benötigt dafür keine Quellcodeänderung. Bei der Standardadresse bleibt der Knopf ausgeblendet. Die [Meldeseite](todos.md) lädt erst beim Öffnen. Bei der Rückkehr wird das Dashboard neu geladen.
+
 ## Eigenes Dashboard
 
 1. Im Ingress ein Dashboard anlegen oder „Zuhause“ duplizieren. Unter **Basis-URL** die gemeinsame Adresse prüfen. Die Vorschau enthält Testdaten.
