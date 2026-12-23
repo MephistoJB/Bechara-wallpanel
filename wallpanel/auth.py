@@ -226,7 +226,7 @@ class Auth:
             return None
         return doc.get("generation", 0)
 
-    def start(self, key, origin):
+    def start(self, key, origin, destination=""):
         generation = self._generation(key)
         if generation is None or not self.permits(key, origin):
             raise web.HTTPNotFound()
@@ -242,6 +242,7 @@ class Auth:
             verifier,
             origin,
             generation,
+            destination,
         )
         challenge = (
             encode(hashlib.sha256(verifier.encode()).digest())
@@ -284,7 +285,7 @@ class Auth:
         entry = self.pending.get(state)
         if not entry or entry[0] < time.time() or not request.query.get("code"):
             raise web.HTTPForbidden()
-        _, key, nonce, verifier, origin, generation = entry
+        _, key, nonce, verifier, origin, generation, destination = entry
         login_key = key + "_" + state
         raw = request.cookies.get(self._name(origin, login_key, "login"), "")
         if self.origin(request, key) != origin or not secrets.compare_digest(
@@ -338,7 +339,7 @@ class Auth:
             "connections": 0,
         }
         self.store.session(digest(raw), value)
-        result = web.HTTPFound("/dashboard/" + key + "/")
+        result = web.HTTPFound("/dashboard/" + key + "/" + destination)
         if legacy:
             self.cookie(result, "", "sid", "", 0, origin)
         self.cookie(result, key, "sid", raw, self.days * 86400, origin)

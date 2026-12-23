@@ -18,7 +18,10 @@ button{position:fixed;top:8px;right:8px;min-height:44px}</style></head>
 <body><iframe id="panel" title="Dashboard" sandbox="allow-scripts" referrerpolicy="no-referrer"
 data-frame="%s" data-proof="%s"></iframe>
 <button hidden id="refresh">Dashboard neu laden</button>
-<script>%s</script></body></html>"""
+%s<script>%s</script></body></html>"""
+REPORT = """<a href="report?panel=1" style="position:fixed;right:8px;bottom:8px;
+padding:0 15px;line-height:46px;background:#075e52;color:white;
+border:1px solid #fff9;border-radius:12px;font-family:sans-serif;text-decoration:none">Problem melden</a>"""
 FRAME = "/frame/{key}/{tag}/"
 
 
@@ -29,7 +32,7 @@ def binding(sid, doc, scope):
     return hmac.digest(sid.encode(), message.encode(), "sha256").hex()
 
 
-def shell(sid, doc, origin):
+def shell(sid, doc, origin, report=False):
     path = FRAME.format(key=doc["manifest"]["id"], tag=binding(sid, doc, "frame"))
     proof = binding(sid, doc, "socket")
     ws = origin.replace("http", "ws", 1)
@@ -39,7 +42,7 @@ def shell(sid, doc, origin):
         f"frame-src {origin}{path}; connect-src {ws} {origin}/dashboard/"
     )
     response = web.Response(
-        text=HOST % (path, proof, HOST_JS),
+        text=HOST % (path, proof, REPORT if report else "", HOST_JS),
         content_type="text/html",
         headers={"Content-Security-Policy": csp},
     )

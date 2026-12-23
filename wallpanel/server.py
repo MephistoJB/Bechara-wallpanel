@@ -17,7 +17,7 @@ from pathlib import Path
 from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, web
 from PIL import Image
 
-from . import documentation, stream
+from . import documentation, stream, todos
 from .auth import Auth, allowed, digest, reject_embedded_login, rpc
 from .isolation import FRAME, binding, frame_policy, shell
 from .storage import MB, ROOT, Store, archive, decode, optimize, require, unpack
@@ -151,6 +151,7 @@ class Server:
         r.add_get("/client.js", self.library)
         r.add_get(FRAME + "{path:.*}", self.frame)
         r.add_get("/dashboard/{key}/{path:.*}", self.dashboard)
+        r.add_post("/dashboard/{key}/{path:report}", self.dashboard)
         r.add_post("/dashboard/{key}/logout", self.logout)
         self.client_js = (ROOT / "client.js").read_bytes()
         self.files = {
@@ -248,9 +249,10 @@ class Server:
             raise web.HTTPForbidden()
         path = request.match_info["path"] or "index.html"
         notes = documentation.ROUTE.fullmatch(path)
+        tasks = todos.ROUTE.fullmatch(path)
         if request.method == "POST":
             if (
-                (path != "api" and not notes)
+                (path != "api" and not notes and not tasks)
                 or request.headers.get("X-Wallpanel") != "1"
                 or request.content_type != "application/json"
             ):
@@ -265,6 +267,8 @@ class Server:
                 return await self.catalog(api, users)
         if notes:
             return await documentation.handle(request, self.store, notes[1])
+        if tasks:
+            return await todos.admin(request, self.store, tasks[1], self.auth.base_url)
         if request.method == "POST":
             return await self.write(await request.json())
         if path == "preview":
@@ -286,6 +290,7 @@ class Server:
                 for s in store.sessions.values()
             ]
             dashboards = []
+            open_todos = todos.counts(store.db)
             for key, doc in docs.items():
                 origin = self.auth.base_url if doc["enabled"] and doc["live"] else ""
                 dashboards.append(
@@ -294,6 +299,7 @@ class Server:
                         "name": doc["manifest"]["name"],
                         "enabled": doc["enabled"],
                         "published": bool(doc["live"]),
+                        "open_todos": open_todos.get(key, 0),
                         "updated": doc["updated"],
                         "url": origin + "/dashboard/" + key + "/" if origin else "",
                         "clients": sum(c["dashboard"] == key for c in clients),
@@ -405,7 +411,7 @@ class Server:
 
     async def dashboard(self, request):
         key, path = request.match_info["key"], request.match_info["path"]
-        if not path:
+        if path in ("", "report"):
             reject_embedded_login(request)
         origin = self.auth.origin(request, key)
         doc = self.store.boards().get(key)
@@ -416,15 +422,22 @@ class Server:
         if path == "ws" and request.headers.getall("Origin", []) != [origin]:
             raise web.HTTPForbidden()
         sid = digest(self.auth.read(request, key, "sid"))
+        if request.method == "POST":
+            return await todos.submit(request, self.store, self.auth, key, origin, sid)
         try:
             s, doc, control = await self.auth.ensure(sid, key, origin)
         except web.HTTPUnauthorized:
-            if not path:
-                raise self.auth.start(key, origin)
+            if path in ("", "report"):
+                raise self.auth.start(
+                    key, origin, todos.destination(path, request.query)
+                )
             raise
+        if path == "report":
+            todos.destination(path, request.query)
+            return todos.form(sid, key, doc, request.query)
         if not path:
             self.grants[binding(sid, doc, "frame")] = sid, time.monotonic() + 90
-            return shell(sid, doc, origin)
+            return shell(sid, doc, origin, report=request.query.get("report") == "1")
         if path not in ("ws", "check"):
             raise web.HTTPNotFound()
         m = doc["manifest"]

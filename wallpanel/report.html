@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Problem melden · Bechara Wallpanel</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * {box-sizing:border-box}
+    body {margin:0;padding:5vh 16px;background:#f5f8f6;color:#16302f;font:16px/1.4 system-ui,sans-serif}
+    main {max-width:660px;margin:auto}
+    header,footer,.row {display:flex;align-items:center;justify-content:space-between}
+    header {margin-bottom:18px;font-weight:650}
+    svg {margin-right:9px;vertical-align:middle}
+    section {padding:26px;background:white;border:1px solid #d8e3df;border-radius:16px}
+    h1 {margin:0 0 6px;font-size:28px;line-height:1.2;letter-spacing:-.7px}
+    p {margin:0;word-wrap:break-word}
+    code {display:inline-block;max-width:100%;margin-left:4px;padding:2px 7px;background:#e2f4ed;color:#075d4e;border-radius:5px;font-size:14px;vertical-align:middle}
+    label {display:block;margin:16px 0 5px;font-size:15px;font-weight:600}
+    small,.hint {font-size:14px;font-weight:400;color:#526967}
+    input,select,textarea,button,a {min-height:46px;font:inherit;color:inherit;border-radius:8px}
+    input,select,textarea {display:block;width:100%;padding:10px 12px;border:1px solid #b6c8c3;background:white}
+    textarea {height:112px;resize:vertical}
+    :focus {outline:2px solid #087763;outline-offset:2px}
+    .area {flex:1;min-width:0;margin-right:14px}
+    .priority {width:32%;min-width:118px}
+    .hint {margin-top:7px}
+    #error,#success {padding:14px;margin-top:16px;border-radius:8px}
+    #error {background:#fff0ee;color:#952722}
+    #success {background:#e2f4ed;color:#075d4e}
+    footer {margin-top:20px;flex-wrap:wrap}
+    a,button {display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-weight:600}
+    a {color:#075d4e;text-decoration:none}
+    a:hover {text-decoration:underline}
+    button {padding:10px 20px;border:0;background:#087763;color:white}
+    button:disabled {background:#526967;cursor:default}
+    [hidden] {display:none}
+    @media (max-width:480px) {
+      body {padding:16px 10px}
+      section {padding:16px}
+      h1 {font-size:24px}
+      .row {display:block}
+      .area {margin-right:0}
+      .priority,a,button {width:100%}
+      button {order:-1}
+    }
+    @media (max-height:620px) {
+      body {padding-top:10px;padding-bottom:10px}
+      header {margin-bottom:8px}
+      section {padding:14px 18px}
+      h1 {font-size:23px}
+      label,footer {margin-top:9px}
+      textarea {height:76px}
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <span><svg width="26" height="26" viewBox="0 0 32 32" fill="#087763" aria-hidden="true">
+      <rect x="1" y="1" width="13" height="30" rx="4"/>
+      <rect x="17" y="1" width="14" height="13" rx="4"/>
+      <rect x="17" y="17" width="14" height="13" rx="4" opacity=".55"/>
+    </svg>Bechara Wallpanel</span>
+  </header>
+  <section>
+    <h1>Problem melden</h1>
+    <p>{{BOARD}} <code>{{ID}}</code></p>
+    <div id="fields" data-proof="{{PROOF}}" data-nonce="{{NONCE}}">
+      <label for="title">Was funktioniert nicht?</label>
+      <input id="title" value="{{TITLE}}" placeholder="z. B. Lichtkachel bleibt grau" maxlength="160" required autocomplete="off">
+      <div class="row">
+        <div class="area">
+          <label for="area">Bereich <small>(optional)</small></label>
+          <input id="area" value="{{AREA}}" placeholder="z. B. Licht" maxlength="100" autocomplete="off">
+        </div>
+        <div class="priority">
+          <label for="priority">Priorität</label>
+          <select id="priority">
+            <option value="normal">Normal</option>
+            <option value="high">Hoch</option>
+          </select>
+        </div>
+      </div>
+      <label for="details">Details <small>(optional)</small></label>
+      <textarea id="details" maxlength="4000" placeholder="Was hast du angetippt? Was ist danach passiert?" autocomplete="off"></textarea>
+      <p class="hint">Nur für Administratoren sichtbar. Keine Zugangsdaten eintragen.</p>
+    </div>
+    <p id="error" role="alert" hidden></p>
+    <p id="success" role="status" tabindex="-1" hidden></p>
+    <footer>
+      <a href="{{BACK}}">Zurück zum Dashboard</a>
+      <button id="send" type="button" disabled>Meldung senden</button>
+    </footer>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  if (window !== window.top) return;
+  function get(id) { return document.getElementById(id); }
+  var fields = get('fields'), title = get('title'), area = get('area');
+  var details = get('details'), priority = get('priority'), send = get('send');
+  var error = get('error'), success = get('success');
+
+  function pending(value) {
+    send.disabled = title.disabled = area.disabled = details.disabled = priority.disabled = value;
+    send.textContent = value ? 'Wird gesendet …' : 'Meldung senden';
+  }
+  function fail(message) {
+    pending(false);
+    error.textContent = message;
+    error.hidden = false;
+  }
+  send.onclick = function () {
+    if (send.disabled || fields.hidden) return;
+    if (!title.value.trim()) {
+      fail('Bitte beschreibe kurz das Problem.');
+      title.focus();
+      return;
+    }
+    error.hidden = true;
+    pending(true);
+    var xhr = new XMLHttpRequest();
+    xhr.onerror = xhr.onabort = xhr.ontimeout = function () {
+      fail('Keine Bestätigung erhalten. Bitte die Verbindung prüfen und erneut senden.');
+    };
+    xhr.onload = function () {
+      var data;
+      try { data = JSON.parse(xhr.responseText); } catch (ignore) {}
+      if (xhr.status >= 200 && xhr.status < 300 && data && data.ok === true &&
+          typeof data.id === 'number' && data.id > 0 && data.id % 1 === 0) {
+        fields.hidden = send.hidden = true;
+        success.textContent = 'To-do #' + data.id + ' wurde angelegt.';
+        success.hidden = false;
+        success.focus();
+      } else if (data && typeof data.error === 'string' && data.error) {
+        fail(data.error);
+      } else if (xhr.status === 401 || xhr.status === 403) {
+        fail('Anmeldung prüfen. Kopiere deinen Text und öffne die Meldeseite erneut.');
+      } else {
+        fail('Die Meldung konnte nicht bestätigt werden. Bitte erneut versuchen.');
+      }
+    };
+    try {
+      xhr.open('POST', location.pathname);
+      xhr.timeout = 15000;
+      xhr.setRequestHeader('Content-Type', 'application/json');
+      xhr.setRequestHeader('X-Wallpanel-Report', fields.getAttribute('data-proof'));
+      xhr.send(JSON.stringify({
+        title:title.value.trim(), area:area.value.trim(), details:details.value.trim(),
+        priority:priority.value, nonce:fields.getAttribute('data-nonce')
+      }));
+    } catch (ignore) { xhr.onerror(); }
+  };
+  send.disabled = false;
+}());
+</script>
+</body>
+</html>

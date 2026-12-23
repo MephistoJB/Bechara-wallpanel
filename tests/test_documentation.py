@@ -141,6 +141,7 @@ def test_upgrade_from_v2_and_restart(tmp_path):
     old = store.docs
     with store.db:
         store.db.execute("DROP TABLE notes")
+        store.db.execute("DROP TABLE todos")
         store.db.execute("PRAGMA user_version=2")
     store.db.close()
     store = Store(path)

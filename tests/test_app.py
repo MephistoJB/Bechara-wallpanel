@@ -306,10 +306,11 @@ def test_recovery_and_migration(tmp_path):
     )
     s.db.execute("DROP INDEX by_document")
     s.db.execute("DROP TABLE notes")
+    s.db.execute("DROP TABLE todos")
     s.db.execute("PRAGMA user_version=1")
     s.db.close()
     s = Store(path)
-    assert s.db.execute("PRAGMA user_version").fetchone() == (3,)
+    assert s.db.execute("PRAGMA user_version").fetchone() == (4,)
     assert s.sessions["key"]["user"] == A
     s.change({"op": "restore", "id": "fire", "version": s.versions("fire")[0]["id"]})
     assert s.docs["fire"]["files"] == d["files"]
