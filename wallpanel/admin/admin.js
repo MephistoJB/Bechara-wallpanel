@@ -5,6 +5,7 @@ const $ = id => document.getElementById(id);
 const heading = $('heading'), tabs = $('tabs'), workspace = $('workspace');
 let overview, doc, catalog, active = '', dirty = false, busy = false, timer;
 let currentFile, editor, resize, previewTimer;
+let noteDirty = false;
 const histories = new Map();
 
 function el(tag, className, ...children) {
@@ -24,7 +25,8 @@ const badge = (text, kind='') => el('span','badge '+kind,text);
 const date = value => value ? new Date(value * 1000).toLocaleString('de-DE') : '–';
 const size = n => n < 1024 ? n + ' B' : (n/1024).toFixed(1) + ' KB';
 const changed = () => { dirty = true; };
-const abandon = () => !dirty || confirm('Ungespeicherte Änderungen verwerfen?');
+const abandon = () => !(dirty || noteDirty) || confirm('Ungespeicherte Änderungen verwerfen?');
+const abandonNote = () => !noteDirty || confirm('Ungespeicherten Eintrag verwerfen?');
 function notify(message, error=false) {
   clearTimeout(timer);
   $('toast').className = error ? 'error' : '';
@@ -112,6 +114,7 @@ function upload(name, accept, limit, handler, multiple=false) {
   });
 }
 function clearView() {
+  noteDirty = false;
   clearTimeout(previewTimer);
   resize?.disconnect();
   editor = null;
@@ -219,7 +222,7 @@ function boards() {
         },'plain'),
         button(d.enabled ? 'Deaktivieren':'Aktivieren',() => mutate('enable',{id:d.id,enabled:!d.enabled}),'plain'),
         button('Löschen',() => {
-          if (confirm('Dashboard „'+d.name+'“ löschen? Vorher ggf. ZIP exportieren.')) return mutate('delete',{id:d.id});
+          if (confirm('Dashboard „'+d.name+'“ mit seiner Dokumentation löschen? Nur die App-Sicherung enthält auch die Dokumentation.')) return mutate('delete',{id:d.id});
         },'danger plain'))));
   }
   workspace.append(baseSettings(),grid);
@@ -245,7 +248,7 @@ async function diagnostics() {
         },'danger'))])))));
 }
 
-const sections = {code:'Code',preview:'Vorschau',assets:'Assets',entities:'Entitäten & Aktionen',access:'Zugriffsberechtigungen',settings:'Einstellungen',versions:'Versionen'};
+const sections = {code:'Code',preview:'Vorschau',assets:'Assets',entities:'Entitäten & Aktionen',access:'Zugriffsberechtigungen',settings:'Einstellungen',versions:'Versionen',documentation:'Dokumentation'};
 const starter = '<!doctype html>\n<html lang="de">\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <link rel="stylesheet" href="style.css">\n  <script defer src="/client.js"></script>\n  <script defer src="dashboard.js"></script>\n</head>\n<body>\n  <h1>Mein Dashboard</h1>\n</body>\n</html>';
 async function openBoard(id, section) {
   if (id) doc = await api('/'+id);
@@ -274,17 +277,27 @@ async function save(publish) {
   } finally { workspace.inert = false; }
 }
 async function show(section) {
+  if (!abandonNote()) return;
   if (['access','entities'].includes(section) && !catalog) await loadCatalog();
   clearView();
   active = section;
   const m = doc.manifest;
   const board = doc.revision && overview.dashboards.find(d => d.id === m.id);
+  const notes = section === 'documentation';
   heading.append(spread(row(button('‹ Übersicht',() => visit()),el('h1','',m.name || 'Neues Dashboard'),
-    !board?.enabled && board ? badge('Deaktiviert','warn') : null),row(
+    !board?.enabled && board ? badge('Deaktiviert','warn') : null,
+    notes && board ? el('code','',board.id) : null,
+    notes && board && dirty ? badge('Dashboard-Entwurf ungespeichert','warn') : null),notes ? null : row(
       copyButton(board),button('Speichern',() => save(false)),button('Veröffentlichen',() => save(true),'primary'))),
-      muted('Berechtigungen und Entitäten gelten sofort beim Speichern. Dateien werden erst mit der Veröffentlichung live.'));
+      muted(notes ? 'Nur für Administratoren. Einträge werden unabhängig vom Dashboard-Entwurf gespeichert.' :
+        'Berechtigungen und Entitäten gelten sofort beim Speichern. Dateien werden erst mit der Veröffentlichung live.'));
   tabs.append(...Object.entries(sections).map(([id,name]) => button(name,() => show(id),active === id ? 'active':'')));
-  if (section === 'settings') {
+  if (notes) {
+    if (doc.revision) await documentation(m.id);
+    else workspace.append(panel(title('Dashboard zuerst speichern'),
+      muted('Sobald das Dashboard eine feste ID hat, kannst du hier Einträge anlegen.'),
+      row(button('Dashboard speichern',() => save(false),'primary'))));
+  } else if (section === 'settings') {
     const set = key => value => { m[key] = value; changed(); };
     const id = input(m.id,set('id'));
     id.disabled = !!doc.revision;
@@ -750,7 +763,7 @@ function preview(large) {
   return view;
 }
 window.addEventListener('beforeunload',event=>{
-  if (dirty) { event.preventDefault(); event.returnValue=''; }
+  if (dirty || noteDirty) { event.preventDefault(); event.returnValue=''; }
 });
 navigation('boards');
 run(()=>visit());
