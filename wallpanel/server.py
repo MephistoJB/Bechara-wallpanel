@@ -7,6 +7,7 @@ import json
 import logging
 import mimetypes
 import os
+import re
 import signal
 import time
 import zipfile
@@ -506,10 +507,33 @@ class Server:
         session, current, _ = await self.auth.ensure(sid, key, origin)
         if current is not doc:
             raise web.HTTPConflict()
-        if path.startswith("cover/"):
-            data = await stream.cover(
-                self.http, self.auth.ha, session, doc["manifest"], path[6:]
-            )
+        if path.startswith("cover/") or (
+            "media" in doc["manifest"]
+            and re.fullmatch(r"media/[A-Za-z0-9_-]{22}", path)
+        ):
+            if path.startswith("cover/"):
+                data = await stream.cover(
+                    self.http, self.auth.ha, session, doc["manifest"], path[6:]
+                )
+            else:
+                # Only a live socket for this session and this publication may
+                # resolve a random source thumbnail handle.
+                handle = path[6:]
+                for socket, (owner, _) in self.clients.items():
+                    adapter = socket.get(stream.MEDIA)
+                    if (
+                        owner == sid
+                        and not socket.closed
+                        and adapter
+                        and adapter.manifest is doc["manifest"]
+                        and handle in adapter.sources.items
+                    ):
+                        data = await adapter.sources.image(
+                            handle, stream.fetch, stream.thumbnail
+                        )
+                        break
+                else:
+                    raise web.HTTPNotFound()
             if (
                 self.store.sessions.get(sid) is not session
                 or self.store.docs.get(key) is not doc

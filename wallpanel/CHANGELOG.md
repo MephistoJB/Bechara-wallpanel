@@ -1,3 +1,10 @@
+# 2.3.0
+
+- Optionale Mediensteuerung für Sonos und HomePods über die vorhandene Dashboard-Verbindung. Räume, Gruppen und Quellen werden je Dashboard freigegeben. Die Wiedergabe beginnt erst nach ausdrücklicher Auswahl.
+- Apple-Music-Suche über Sonos Web Bridge. Mit der Bridge ab v0.2.21 können persönliche Treffer nach der ersten Antwort ergänzt werden. Bei großen Mediatheken ist der Index anfangs unvollständig.
+- Temperatur, Feuchte und Heizverlauf für freigegebene Räume auf Anforderung laden. Das Limit für Entitätszuordnungen pro Dashboard steigt von 256 auf 272.
+- Vor der Aktualisierung die App sichern. Nach dem Update die geöffnete Dashboard-Seite vollständig neu laden. Vorhandene Anzeigen benötigen keine neuen Freigaben.
+
 # 2.2.0
 
 - Eigener Reiter **Dokumentation** in jedem Dashboard. Einträge mit Schlagwörtern, Status und Prüfhinweisen suchen, pflegen und kopieren. Die App zeigt dazu automatisch die gespeicherten Zuordnungen von Alias, Entität und Aktionen.

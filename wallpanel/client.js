@@ -3,7 +3,7 @@
   'use strict';
   if (window.Wallpanel) return;
   var listeners = Object.create(null), values = Object.create(null);
-  var statuses = [], acks = [], status = 'connecting', socket;
+  var media = [], histories = [], statuses = [], acks = [], status = 'connecting', socket;
   var framed = window.parent && window.parent !== window;
   var delay = 1000, retry, stopped = false;
   var url = window.location.href.split(/[?#]/)[0].replace(/^http/, 'ws').replace(/[^/]*$/, 'ws');
@@ -25,6 +25,8 @@
     var msg;
     try { msg = JSON.parse(event.data); } catch (e) { return; }
     if (!msg) return;
+    if (msg.t === 'media' && status === 'online') return notify(media, msg);
+    if (msg.t === 'history' && status === 'online') return notify(histories, msg);
     if (msg.t === 'ack') return notify(acks, msg);
     if (msg.t === 'status' && !msg.online) return changeStatus('offline');
     if (msg.t !== 'init' && (msg.t !== 'state' || status !== 'online')) return;
@@ -83,6 +85,18 @@
       if (alias in values) fn(values[alias]);
     },
     onStatus: function (fn) { statuses.push(fn); fn(status); },
+    onHistory: function (fn) { histories.push(fn); },
+    history: function (id, seq) {
+      if (status !== 'online' || !socket || socket.readyState !== 1) return false;
+      socket.send(JSON.stringify({t:'history', id:id, seq:seq}));
+      return true;
+    },
+    onMedia: function (fn) { media.push(fn); },
+    media: function (id, seq, op, value) {
+      if (status !== 'online' || !socket || socket.readyState !== 1) return false;
+      socket.send(JSON.stringify({t:'media', id:id, seq:seq, op:op, value:value}));
+      return true;
+    },
     onAck: function (fn) { acks.push(fn); },
     action: function (id, params) {
       if (status !== 'online' || !socket || socket.readyState !== 1) return false;

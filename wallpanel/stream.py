@@ -8,12 +8,17 @@ import math
 import re
 import time
 from collections import deque
+from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from aiohttp import ClientError, WSMsgType, web
 from PIL import Image
 
+from . import media
+from .room_history import Room
+
+MEDIA = web.ResponseKey("media", media.Media)
 NAME = re.compile(r"[a-zA-Z][A-Za-z0-9_-]{0,62}")
 ENTITY = re.compile(r"[a-z][a-z0-9_]*\.[a-z0-9_]+")
 ATTR = re.compile(r"[a-zA-Z][A-Za-z0-9_]{0,63}")
@@ -110,12 +115,51 @@ def identifier(value, pattern=NAME):
     )
 
 
+def room_sources(manifest):
+    """Resolve the opt-in room allowlist. Clients cannot supply source IDs."""
+    entries = manifest.get("room_history", [])
+    check(isinstance(entries, list) and len(entries) <= 64)
+    if not entries:
+        return {}
+    rows = {r["alias"]: r for r in manifest["entities"] if r.get("read")}
+
+    def source(alias, attr):
+        heater = attr == "hvac_action"
+        if alias is None and not heater:
+            return None
+        row = rows[alias]
+        entity = row["entity"]
+        if entity.startswith("climate."):
+            check(attr in row.get("attributes", []))
+        else:
+            check(entity.startswith("binary_sensor." if heater else "sensor."))
+        return entity
+
+    rooms = {}
+    for entry in entries:
+        check(
+            isinstance(entry, dict)
+            and entry.keys() == {"id", "temp", "humidity", "heaters"}
+        )
+        key, heaters = entry["id"], entry["heaters"]
+        check(identifier(key) and key not in rooms)
+        check(isinstance(heaters, list) and len(heaters) <= 8)
+        devices = tuple(source(h, "hvac_action") for h in heaters)
+        check(len(set(devices)) == len(devices))
+        rooms[key] = Room(
+            source(entry["temp"], "current_temperature"),
+            source(entry["humidity"], "current_humidity"),
+            devices,
+        )
+    return rooms
+
+
 def validate(manifest):
     try:
         ZoneInfo(manifest.get("timezone", "Europe/Berlin"))
         aliases, readable, actions = set(), set(), set()
         rows = manifest.get("entities", [])
-        check(isinstance(rows, list) and len(rows) <= 256)
+        check(isinstance(rows, list) and len(rows) <= 272)
         for row in rows:
             alias, entity = row["alias"], row["entity"]
             check(
@@ -172,6 +216,8 @@ def validate(manifest):
                     check(
                         limits[field][0] <= bounds[0] <= bounds[1] <= limits[field][1]
                     )
+        room_sources(manifest)
+        media.validate(manifest)
         groups = manifest.get("aggregates", [])
         check(isinstance(groups, list) and len(groups) <= 64)
         for group in groups:
@@ -317,11 +363,11 @@ async def fetch(http, url, session, limit):
 thumbnails = {}
 
 
-def thumbnail(data):
+def thumbnail(data, edge=320):
     with Image.open(io.BytesIO(data), formats=["JPEG", "PNG", "WEBP"]) as img:
         if img.width * img.height > 12000000:
             raise ValueError
-        img.thumbnail((320, 320))
+        img.thumbnail((edge, edge))
         out = io.BytesIO()
         img.convert("RGB").save(out, "JPEG", quality=82)
         return out.getvalue()
@@ -417,6 +463,15 @@ def patch(states, event, entities):
             attrs.pop(name, None)
 
 
+@dataclass(slots=True)
+class PendingRoom:
+    serial: int
+    deadline: float
+    request: dict
+    end: int
+    entities: list[str]
+
+
 class Stream:
     def __init__(self, ws, http, ha_url, session, manifest, control, stats, valid):
         self.ws, self.http, self.url, self.session = (
@@ -431,6 +486,9 @@ class Stream:
         self.zone = ZoneInfo(manifest.get("timezone", "Europe/Berlin"))
         self.rows = [row for row in manifest.get("entities", []) if row.get("read")]
         self.groups = manifest.get("aggregates", [])
+        self.rooms = room_sources(manifest)
+        self.room_requests = deque(maxlen=6)
+        self.period = None
         self.actions = {
             a["id"]: (row["entity"], a)
             for row in manifest.get("entities", [])
@@ -444,6 +502,11 @@ class Stream:
         self.serial = 1
         self.ha = None
         self.delay = 1
+        self.media = (
+            media.Media(self, manifest, control) if "media" in manifest else None
+        )
+        if self.media:
+            ws[MEDIA] = self.media
 
     async def send(self, **msg):
         if not self.valid():
@@ -464,6 +527,53 @@ class Stream:
         else:
             await self.send(t="ack", id=key, ok=True)
 
+    async def request_room(self, request, now):
+        key, seq = request["id"], request.get("seq")
+        check(request.keys() == {"t", "id", "seq"})
+        check(type(seq) is int and 0 < seq <= 2147483647)
+        if not self.valid():
+            await self.ws.close(code=4403)
+            return
+        room = self.rooms.get(key)
+        if not room:
+            await self.send(**request, error="denied")
+            return
+        self.period = None  # Only the latest selection may produce a response.
+        times = self.room_requests
+        if not self.stats["online"] or (
+            len(times) == times.maxlen and now - times[0] < 5
+        ):
+            await self.send(**request, error="busy")
+            return
+        end = time.time_ns() // 1_000_000
+        query = room.query(end, self.states)
+        if not query:
+            await self.send(**request, **room.project({}, end))
+            return
+        times.append(now)
+        self.serial += 1
+        self.period = PendingRoom(
+            self.serial, now + 15, request, end, query["entity_ids"]
+        )
+        try:
+            await self.ha.send_json(dict(query, id=self.serial))
+        except (ClientError, OSError):
+            self.period = None
+            await self.send(**request, error="offline")
+
+    async def room_result(self, reply):
+        pending = self.period
+        self.period = None
+        data = reply.get("result")
+        if not reply.get("success") or not isinstance(data, dict):
+            await self.send(**pending.request, error="unavailable")
+            return
+        room = self.rooms[pending.request["id"]]
+        allowed = {
+            e: data[e] for e in pending.entities if e in self.states and e in data
+        }
+        await self.send(**pending.request, **room.project(allowed, pending.end))
+
     async def client(self):
         arrivals = deque(maxlen=12)
         async for msg in self.ws:
@@ -479,7 +589,15 @@ class Stream:
                 request = json.loads(msg.data)
                 if isinstance(request, dict) and identifier(request.get("id")):
                     key = request["id"]
+                    if self.media and request.get("t") == "media":
+                        await self.media.dispatch(request)
+                        continue
+                    if request.get("t") == "history":
+                        await self.request_room(request, now)
+                        continue
                 payload = command(request, self.actions)
+                if self.media and payload["domain"] == "media_player":
+                    payload = self.media.main_command(payload)
             except (TypeError, KeyError, ValueError, RecursionError):
                 await self.ack(key, "denied")
                 continue
@@ -517,6 +635,8 @@ class Stream:
                 result[key] = list(records) if n is not None else None
             else:
                 result[key] = project(row, item, self.zone)
+                if self.media and row.get("transform") == "media":
+                    self.media.project(key, result[key])
         for group in self.groups:
             result[group["alias"]] = aggregate(
                 group["op"], [raw[k] for k in group["sources"]]
@@ -557,6 +677,8 @@ class Stream:
             # One deadline for idle clock boundaries, outstanding commands and burst coalescing.
             now = time.monotonic()
             deadlines = [d for _, d in self.pending.values()]
+            if self.period:
+                deadlines.append(self.period.deadline)
             if self.clock:
                 deadlines.append(now + 60 - time.time() % 60)
             if flush:
@@ -567,6 +689,7 @@ class Stream:
                 msg = await ha.receive(timeout=min(timeout, 15))
             except TimeoutError:
                 msg = None
+            state_update = False
             if msg is not None:
                 if msg.type != WSMsgType.TEXT:
                     return
@@ -574,13 +697,29 @@ class Stream:
                 if reply["type"] == "result" and reply["id"] in self.pending:
                     key, _ = self.pending.pop(reply["id"])
                     await self.ack(key, None if reply.get("success") else "failed")
+                elif (
+                    reply["type"] == "result"
+                    and self.period
+                    and reply["id"] == self.period.serial
+                ):
+                    await self.room_result(reply)
+                elif self.media and reply["type"] == "result":
+                    self.media.reply(reply)
                 if reply["type"] == "event" and reply["id"] == 1:
                     patch(self.states, reply["event"], self.entities)
+                    state_update = True
+                    if self.media:
+                        self.media.changed.set()
+                        await self.media.sources.changed()
             for serial, (key, end) in list(self.pending.items()):
                 if time.monotonic() >= end:
                     self.pending.pop(serial)
                     await self.ack(key, "timeout")
-            if msg is not None or (self.clock and int(time.time() / 60) != minute):
+            if self.period and time.monotonic() >= self.period.deadline:
+                request = self.period.request
+                self.period = None
+                await self.send(**request, error="timeout")
+            if state_update or (self.clock and int(time.time() / 60) != minute):
                 minute = int(time.time() / 60)
                 current = await self.snapshot()
                 changed = {k: v for k, v in current.items() if v != previous[k]}
@@ -615,6 +754,9 @@ class Stream:
             ):
                 pass
             self.stats["online"] = False
+            if self.media:
+                await self.media.disconnect()
+            self.period = None
             if self.ws.closed or not self.valid():
                 break
             await self.send(t="status", online=False)
@@ -644,6 +786,9 @@ async def serve(ws, http, ha_url, session, manifest, control, stats, valid):
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         stats["online"] = False
+        if stream.media:
+            await stream.media.disconnect()
+            ws.pop(MEDIA, None)
         if not ws.closed:
             await ws.close()
     return ws

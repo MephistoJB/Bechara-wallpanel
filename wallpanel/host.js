@@ -11,7 +11,21 @@
     var raw = event.data, m, k;
     if (!online || !socket || socket.readyState !== 1 || typeof raw !== 'string' || raw.length > 2048) return;
     try { m = JSON.parse(raw); } catch (e) { return; }
-    if (!m || m.t !== 'action' || typeof m.id !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_-]{0,62}$/.test(m.id)) return;
+    if (!m || typeof m.id !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_-]{0,62}$/.test(m.id)) return;
+    if (m.t === 'history') {
+      if (typeof m.seq === 'number' && m.seq > 0 && m.seq <= 2147483647 && m.seq % 1 === 0)
+        socket.send(JSON.stringify({t:'history', id:m.id, seq:m.seq}));
+      return;
+    }
+    if (m.t === 'media') {
+      if (typeof m.seq !== 'number' || m.seq < 1 || m.seq > 2147483647 || m.seq % 1 ||
+          typeof m.op !== 'string' || !/^(play|pause|next|previous|volume|seek|mute|group|start|browse|search)$/.test(m.op)) return;
+      if (m.op === 'search' && (typeof m.value !== 'string' || !m.value.trim() || m.value.length > 128)) return;
+      for (k in m) if (k !== 't' && k !== 'id' && k !== 'op' && k !== 'seq' && k !== 'value') return;
+      socket.send(raw);
+      return;
+    }
+    if (m.t !== 'action') return;
     for (k in m) if (k !== 't' && k !== 'id' && k !== 'p') return;
     if (m.p !== undefined) {
       if (!m.p || typeof m.p !== 'object' || Array.isArray(m.p)) return;

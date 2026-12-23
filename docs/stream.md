@@ -31,7 +31,7 @@ Dieses Beispiel zeigt den für den Stream relevanten Teil eines Manifests.
 }
 ```
 
-Entitäts-IDs gegen die tatsächlichen IDs austauschen. Aliase und Aktions-IDs sind jeweils eindeutig, beginnen mit einem ASCII-Buchstaben und dürfen danach Buchstaben, Ziffern, Bindestrich und Unterstrich enthalten. Maximal 63 Zeichen. `constructor` und `prototype` sind reserviert. Pro Dashboard sind bis zu 256 Einträge mit je 32 Attributen sowie 64 Aggregate möglich. Eine Entität darf unter verschiedenen Aliasen mehrfach verwendet werden.
+Entitäts-IDs gegen die tatsächlichen IDs austauschen. Aliase und Aktions-IDs sind jeweils eindeutig, beginnen mit einem ASCII-Buchstaben und dürfen danach Buchstaben, Ziffern, Bindestrich und Unterstrich enthalten. Maximal 63 Zeichen. `constructor` und `prototype` sind reserviert. Pro Dashboard sind bis zu 272 Einträge mit je 32 Attributen sowie 64 Aggregate möglich. Eine Entität darf unter verschiedenen Aliasen mehrfach verwendet werden.
 
 `read` und `control` sind separate boolesche Freigaben und standardmäßig aus. Jede Aktion erfordert zusätzlich Steuerrechte am Dashboard und die [Berechtigung in Home Assistant](https://contributors.home-assistant.io/core/internals/permissions/). Dienste laufen als `call_service` im Benutzerkontext mit einer vom Server vorgegebenen Zielentität. Für Gruppen, Skripte oder andere indirekte Wirkungen gilt der in Home Assistant konfigurierte Wirkungsbereich. Nur tatsächlich gewünschte Geräte freigeben.
 
@@ -47,7 +47,7 @@ Entitäts-IDs gegen die tatsächlichen IDs austauschen. Aliase und Aktions-IDs s
 | `media` | Objekt mit Wiedergabestatus und gewählten Metadaten, siehe Beispiel |
 | `history` | Bis zu 32 numerische Sensorwerte. Nach der ersten lesbaren Meldung einmaliger Abruf über die [Verlaufs-API](https://contributors.home-assistant.io/core/internals/rest-api/) pro Verbindung, danach Fortschreibung aus Ereignissen. Ohne Recorder-Daten beginnt die Reihe beim aktuellen Wert |
 
-Fehlende, unbekannte oder nicht verfügbare Zustände ergeben `null`. Sobald Attribute ausgewählt sind, entsteht ein Objekt mit `state` und den angeforderten Attributen. Nur skalare Werte werden ausgegeben. Verschachtelte Werte und Zeichenketten über 2048 Zeichen ergeben `null`. `history` und die interne Uhr erlauben keine Attribute. Keine vertraulichen Sensoren oder Attribute freigeben. Namen wie `access_token` und `entity_picture` sind gesperrt.
+Fehlende, unbekannte oder nicht verfügbare Zustände ergeben `null`. Sobald Attribute ausgewählt sind, entsteht ein Objekt mit `state` und den angeforderten Attributen. Ausgenommen die unten beschriebenen Sonos-Gruppen werden nur skalare Werte ausgegeben. Verschachtelte Werte und Zeichenketten über 2048 Zeichen ergeben `null`. `history` und die interne Uhr erlauben keine Attribute. Keine vertraulichen Sensoren oder Attribute freigeben. Namen wie `access_token` und `entity_picture` sind gesperrt.
 
 Für Sonos gibt `cover_version` eine Kennung statt der Bild-URL aus Home Assistant zurück. Nur bei neuer Kennung das relative Ziel `cover/music?v=<Kennung>` laden, hier für den Alias `music`. Bei `null` das Bild ausblenden. Der Server prüft auch vor einem Cache-Treffer die Leseberechtigung über `/api/states/{entity_id}`. Er lädt ausschließlich vom festen HA-Medienproxy, folgt keinen Weiterleitungen und skaliert JPEG, PNG oder WebP auf höchstens 320 × 320 Pixel. Grenzen sind 5 MB Eingabe, 12 Megapixel und 32 verkleinerte JPEGs im Prozesscache.
 
@@ -87,3 +87,83 @@ Bei `online:false` Werte als veraltet markieren und Bedienung sperren. Der Serve
 ## Prüfung
 
 `.venv/bin/python -m pytest -q tests/test_stream.py` startet lokale aiohttp-Testserver für beide WebSocket-Strecken und den Medien- und Verlaufsabruf. Die Tests simulieren getrennte Benutzer, fehlende Rechte, manipulierte Befehle, schnelle Zustandswechsel und erneute Subscription ohne echte Schaltvorgänge.
+
+## Raumverlauf auf Anforderung
+
+Die optionale Liste `room_history` im Manifest enthält ausschließlich Verweise auf lesbare Aliase. Mit einem Eintrag wie dem folgenden kann eine Anzeige über die bestehende Verbindung die vergangenen 86.400 Sekunden eines Raums anfordern.
+
+```json
+{"id":"r1","temp":"t1","humidity":"h1","heaters":["heat1"]}
+```
+
+Temperatur und Feuchte verweisen auf numerische Sensoren in °C bzw. Prozent oder die freigegebenen Klimaattribute `current_temperature` und `current_humidity`. Fehlende Quellen als `null` eintragen. Für den Heizbetrieb bis zu acht Klimaentitäten mit freigegebenem `hvac_action` oder verlässliche binäre Aktivitätssensoren verwenden. Eine leere Liste liefert keine Heizspur. Die App akzeptiert höchstens 64 Räume. Sie begrenzt Anfragen mit Datenquellen auf sechs je fünf Sekunden pro Verbindung.
+
+Die Anfrage `{"t":"history","id":"r1","seq":1}` enthält weder Geräte-IDs noch Zeiträume. Die Host-Seite leitet nur diese drei Felder weiter. Der Server prüft Sitzung, Manifest und die über Home Assistant lesbaren Quellen. Er fragt über den bestehenden Benutzer-WebSocket `history/history_during_period` einschließlich Anfangszustand und Attributänderungen ab. Der Empfang von Live-Ereignissen läuft weiter. Für reine Attributwechsel ist die Aktualisierungszeit `lu` maßgebend. Für jede Spur gelten bis zu 4.000 Zustandsmeldungen. Beim Überschreiten liefert der Server eine leere Spur. Die Zeitüberschreitung beträgt 15 Sekunden. Nur das Ergebnis der zuletzt zugelassenen Anfrage wird weitergeleitet.
+
+Ergebnisse spiegeln `t`, `id` und `seq` und enthalten entweder `error` oder `end` sowie die Listen `temp`, `humidity` und `heat`. Die Zeitangaben sind Unix-Millisekunden. Jedes Paar aus Zeitpunkt und Wert gilt bis zur nächsten Änderung. Ein fehlender Anfang und `null` markieren unbekannte Abschnitte. Bei mehreren Geräten zählt eine laufende Heizung als 1. Erst wenn alle sicher inaktiv sind, gilt 0. Die Anzeige benötigt für diese Funktion die passende Backend-, Host- und Client-Fassung. Ältere numerische `history`-Transformationen bleiben unverändert.
+
+## Mediensteuerung und Apple Music
+
+Das optionale Manifestfeld `media` erlaubt dem Dashboard die unten aufgeführten Medienbefehle für bis zu 16 eindeutige Player. Die Namen in diesem Beispiel verweisen auf Entitätsaliase im selben Manifest.
+
+```json
+{
+  "media": {
+    "bedroom": "music",
+    "sonos": ["music", "living", "dining", "guest"],
+    "pods": ["pod1", "pod2", "pod3"],
+    "sources": {
+      "node": {
+        "media_content_type": "music",
+        "media_content_id": "media-source://sonos_web_bridge/apple_music"
+      },
+      "image_hosts": [
+        "is1-ssl.mzstatic.com", "is2-ssl.mzstatic.com", "is3-ssl.mzstatic.com",
+        "is4-ssl.mzstatic.com", "is5-ssl.mzstatic.com",
+        "store-033.blobstore.apple.com", "store-035.blobstore.apple.com",
+        "store-037.blobstore.apple.com"
+      ]
+    }
+  }
+}
+```
+
+Jeder Player erfordert eine eigene `media_player`-Entität, `read` und `control` mit Wert `true`, die Transformation `media` und das Attribut `supported_features`. Sonos-Aliase brauchen zusätzlich `group_members`. Nur Räume desselben Sonos-Systems aufnehmen. `bedroom` benennt den fest eingestellten Hauptplayer in `sonos`. Fehlende HomePods aus `pods` weglassen, eine leere Liste ist zulässig.
+
+Der Server überträgt Gruppen als Aliasliste mit dem Koordinator an erster Stelle. Bei unvollständiger Zuordnung steht dort `null`. Gemeinsame [Medienbefehle](https://www.home-assistant.io/integrations/media_player/) gehen an den aktuellen Koordinator, Lautstärke und Stumm an den einzelnen Player. In einer Gruppe mit dem Hauptplayer dürfen andere Mitglieder nur ihre eigene Lautstärke und Stummschaltung ändern. Das gilt auch für herkömmliche Aktions-IDs. HomePods sind von der Sonos-Gruppierung und Quellenwahl ausgeschlossen.
+
+### Nachrichten
+
+`id` ist der Player-Alias. Eine aufsteigende ganzzahlige `seq` zwischen 1 und 2147483647 ordnet die Antwort der aktuellen Ansicht zu. Antworten enthalten `t`, `id`, `op`, `seq`, `ok` und bei Fehlern `error`. Das folgende Beispiel zeigt drei voneinander unabhängige Anfragen.
+
+```jsonl
+{"t":"media","id":"music","seq":1,"op":"browse"}
+{"t":"media","id":"music","seq":2,"op":"search","value":"Mozart"}
+{"t":"media","id":"music","seq":3,"op":"group","value":{"before":["music","living"],"after":["music","dining"]}}
+```
+
+| op | value | Wirkung |
+|---|---|---|
+| `play`, `pause`, `previous`, `next` | entfällt | Wiedergabe gemäß gemeldeter Gerätefunktion |
+| `volume`, `mute` | Zahl 0–1 bzw. boolescher Wert | Lautstärke oder Stummschaltung eines Players |
+| `seek` | Sekunden zwischen 0 und aktueller Dauer | Zu einer Position in einem zeitlich begrenzten Medium springen |
+| `group` | `before` und `after` als Aliaslisten | Aktuellen Stand prüfen, abgewählte Mitglieder lösen, neue Einzelräume hinzufügen und die Zustandsmeldungen abwarten. Der Koordinator bleibt an erster Stelle |
+| `browse` | entfällt oder opake Ordnerkennung | Konfigurierten Einstieg öffnen oder einen Ordner aufrufen |
+| `search` | 1–128 druckbare Zeichen | Suche am konfigurierten Einstieg, sobald dieser `can_search` meldet |
+| `start` | opake Kennung eines abspielbaren Eintrags | Nach Prüfung des Ziels und der Gruppe die von HA gelieferten Medienkennung und Typ an `play_media` übergeben |
+
+Für die Navigation genügen Leserechte am Dashboard und Zugriff auf die Quelle mit dem angemeldeten HA-Konto. Die übrigen Befehle erfordern außerdem Steuerrechte. Ein Auftrag läuft höchstens 15 Sekunden, bei `search` und `start` bis zu 30 Sekunden. Bei `stale` die Gruppen- oder Quellenansicht neu aufbauen. Bei `changed` den Einstieg erneut anfragen, sofern die Quellenansicht noch aktiv ist.
+
+### Herkunft und Grenzen
+
+Ohne `sources` meldet der Server `unavailable`. Der konfigurierte HA-Medienknoten öffnet direkt Apple Music in der Sonos Web Bridge. Aus der bestehenden Benutzerverbindung liefert `media_player/browse_media` die Ordner für den ausgewählten Player. Für die Suche dient `media_source/search_media` mit der festen Kennung des Einstiegsknotens. Die Auswahl von Ordnern oder Suchtreffern bewirkt keine Wiedergabe.
+
+Nur beim oben angegebenen Apple-Music-Einstieg sendet der Server zuerst die verfügbaren Treffer und fragt anschließend einmal über denselben HA-WebSocket mit demselben Suchtext bei `media-source://sonos_web_bridge/apple_music/library_search` nach. Die Bridge kann so Treffer aus der persönlichen Mediathek ergänzen, sobald ihr Index bereitsteht. Nur neue Kombinationen aus Medientyp und Originalkennung kommen als zweite Nachricht mit gleicher `id`, `op: "search"`, gleicher `seq` und `append: true`. Der Client hängt deren `items` an die aktive Liste an. Reihenfolge, bestehende Kennungen und Auswahl bleiben erhalten. Bei einem Fehler oder nach 30 Sekunden ohne Antwort bleibt die erste Liste nutzbar. Bei einem Wechsel verwirft der Server ausstehende Ergänzungen. Die Rückkehr aus einem Ordner zum zwischengespeicherten Suchergebnis enthält auch die bisherigen Ergänzungen und löst keine weitere Abfrage aus.
+
+Die Reihenfolge im Antwortfeld `items` entspricht HA. Jeder Eintrag enthält `id`, `title`, `can_play` und `can_expand`. Zusätzlich können unter anderem `media_class`, `subtitle`, `disabled` und `thumbnail` vorliegen. Die Antwort enthält `can_search` für die Suche am Einstieg und gegebenenfalls die positive Zahl `not_shown` für von HA ausgelassene Inhalte. Die Bridge kann einen eigenen Weiter-Ordner liefern. Pro Antwort sind bis zu 512 Einträge und bis zu 32 Ordnerebenen zulässig.
+
+Die Kennungen gelten nur für die aktuelle Verbindung, das Ziel und die zugehörige Ansicht. Der Server behält die Ordnerkette für die Rückkehr. Beim Öffnen lädt er die Inhalte neu. Vor dem Start überprüft er den ausgewählten Inhalt im zugehörigen Ordner. Das letzte Suchergebnis kann für die Rückkehr und den Start bis zu 60 Sekunden erneut verwendet werden. Danach wird die Suche wiederholt. Bei Änderungen der Gruppe oder der gemeldeten `source_list` werden die Kennungen verworfen. Ohne ein Ereignis des Anbieters sieht die Anzeige Änderungen am Katalog beim erneuten Aufruf. Es gibt keine periodischen Abfragen.
+
+Bilder gelangen als relative Pfade `media/<Kennung>` über die bestehende Sitzungs- und Veröffentlichungsfreigabe zur Anzeige. Die App akzeptiert eng begrenzte HA-Bildpfade und die im Manifest einzeln freigegebenen Apple-Bildhosts. Externe Aufrufe verwenden HTTPS an öffentlichen IPv4-Adressen ohne Umleitungen, Cookies oder HA-Zugangsdaten. Pro Verbindung sind drei parallele Bildabrufe und 32 zwischengespeicherte JPEGs bis 96 × 96 Pixel möglich. Ein Original darf höchstens 2 MB und 12 Megapixel umfassen.
+
+Die lokalen Tests in `tests/test_media_stream.py` prüfen beide WebSocket-Strecken, Befehlsziele, Gruppen, Suche, Ordnernavigation und den Zugriff auf Vorschaubilder mit simulierten HA-Antworten.

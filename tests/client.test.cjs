@@ -135,3 +135,44 @@ test('reference controls use granted aliases, display is text only, missing data
   assert.equal(e.light.disabled,true);
   assert.equal(e.cover.hidden,true);
 });
+
+test('room history uses the existing online socket and is never replayed',()=>{
+  const {panel,ws,timers,sockets}=boot();
+  const messages=[];
+  panel.onHistory(m=>messages.push(m.seq));
+  assert.equal(panel.history('r1',1),false);
+  ws.frame({t:'init',s:{}});
+  assert.equal(panel.history('r1',2),true);
+  assert.deepEqual(ws.sent,[{t:'history',id:'r1',seq:2}]);
+  ws.frame({t:'history',id:'r1',seq:2});
+  ws.close(1006);
+  assert.equal(panel.history('r1',3),false);
+  ws.frame({t:'history',id:'r1',seq:3});
+  assert.deepEqual(messages,[2]);
+  [...timers.keys()][0]();
+  sockets[1].frame({t:'init',s:{}});
+  assert.deepEqual(sockets[1].sent,[]);
+});
+
+test('media messages stay on the online socket without replay',()=>{
+  const {panel,ws,sockets}=boot(), replies=[];
+  panel.onMedia(m=>replies.push(m.seq));
+  assert.equal(panel.media('music',1,'browse'),false);
+  ws.frame({t:'init',s:{}});
+  assert.equal(panel.media('music',2,'browse'),true);
+  assert.equal(panel.media('room',3,'volume',0),true);
+  assert.equal(panel.media('music',4,'search','Concert'),true);
+  assert.deepEqual(ws.sent,[
+    {t:'media',id:'music',seq:2,op:'browse'},
+    {t:'media',id:'room',seq:3,op:'volume',value:0},
+    {t:'media',id:'music',seq:4,op:'search',value:'Concert'}
+  ]);
+  ws.frame({t:'media',seq:2,ok:true,items:[]});
+  ws.frame({t:'status',online:false});
+  ws.frame({t:'media',seq:3,ok:true});
+  assert.equal(panel.media('music',5,'play'),false);
+  ws.frame({t:'init',s:{}});
+  assert.deepEqual(replies,[2]);
+  assert.equal(ws.sent.length,3);
+  assert.equal(sockets.length,1);
+});

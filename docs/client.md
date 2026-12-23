@@ -97,6 +97,10 @@ Die Host-Seite öffnet einen WebSocket pro Anzeige unter `/dashboard/<id>/ws`, b
 | `Wallpanel.onStatus(fn)` | Liefert den aktuellen Status sofort und bei Änderungen. Nur `online` zeigt einen synchronisierten Zustand an. |
 | `Wallpanel.action(id, params)` | Sendet eine vorab freigegebene Aktion, etwa `Wallpanel.action('volume', {volume_level:0.25})`. Parameter sind bei einfachen Aktionen optional. `false` bedeutet offline, `true` bedeutet abgesendet. |
 | `Wallpanel.onAck(fn)` | Empfängt Quittungen mit `id`, `ok` und im Fehlerfall `error`. Das Abonnement liefert den tatsächlichen Gerätezustand. |
+| `Wallpanel.history(id, seq)` | Fordert 24 Stunden für einen freigegebenen Raum an. Nur beim Öffnen senden. Die positive Ganzzahl `seq` bezeichnet den Abruf, `false` bedeutet offline. |
+| `Wallpanel.onHistory(fn)` | Empfängt Verlauf oder Fehler. Nur Antworten zum aktuell geöffneten Raum mit der zuletzt gesendeten Nummer verwenden. |
+| `Wallpanel.media(alias, seq, op, value)` | Sendet eine [Medienanfrage](stream.md#mediensteuerung-und-apple-music) über die vorhandene Verbindung. Zielalias und fortlaufende Nummer vor dem Versand festhalten. `false` bedeutet offline. |
+| `Wallpanel.onMedia(fn)` | Liefert `id`, `seq`, `op`, `ok` sowie das Ergebnis oder `error`. Nur zugehörige Antworten für die noch geöffnete Ansicht verarbeiten. Bei `changed` den Quelleneinstieg neu laden. |
 
 Vor dem ersten Snapshot gilt `connecting`. Bei `offline` bleiben die letzten Werte sichtbar, als veraltet markiert. Verbindungsversuche erfolgen nach 1, 2, 4 Sekunden bis maximal 60 Sekunden plus weniger als 500 ms Zufallsanteil. Befehle werden nie nachgesendet. Bei `expired` (4401), `revoked` (4403) oder `published` (4410) endet der automatische Neuaufbau. Manuell wieder öffnen und gegebenenfalls anmelden. Bei einer wiederholt gescheiterten Verbindung prüft die Host-Seite den Sitzungsstatus mit einem geschützten Aufruf. Bei gesperrtem oder ausgetauschtem Stand beendet sie die Versuche und zeigt eine Schaltfläche zum Neuladen. Bei anhaltendem Offline-Status URL und Berechtigungen prüfen und erneut öffnen. Siehe auch [Protokoll und Transformationen](stream.md).
 
