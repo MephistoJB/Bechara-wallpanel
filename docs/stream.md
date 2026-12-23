@@ -202,3 +202,18 @@ Einmal pro Verbindung fragt das Backend auf dem bestehenden Benutzer-WebSocket d
 Die Anforderung erzeugt eine einmalige Bestätigung für die Sitzung, Entität und Aktion. Nach höchstens 30 Sekunden, einem Zustandswechsel oder Abbruch verfällt sie. Die Host-Seite übernimmt auch dann die Bestätigung, wenn Scharfschalten ohne Code erlaubt ist. Der Server prüft unmittelbar vor dem Senden erneut und lässt je HA-Benutzer höchstens drei Versuche pro Minute mit mindestens einer Sekunde Abstand zu. Das Limit gilt über Verbindungen hinweg im aktuellen App-Prozess. Ein erfolgreicher HA-Aufruf allein genügt nicht. Bei fehlender Zustandsbestätigung wird nach etwa zwölf Sekunden ein Timeout gemeldet. Die Anlage kann trotzdem noch reagieren. Keine automatische Wiederholung.
 
 Siehe [HA-Entität](https://contributors.home-assistant.io/core/entities/alarm-control-panel/), [HA-WebSocket](https://contributors.home-assistant.io/core/internals/websocket-api/) und [Client-API](client.md#alarmdialog).
+
+## Energie auf Anforderung
+
+Die optionale Manifestangabe `energy_history` verwendet dieselbe authentifizierte Verbindung und dieselben Größen- und Zeitgrenzen für Anfragen wie der Raumverlauf. Jedes Wertepaar nennt einen freigegebenen Sensoralias mit `read` und einen ganzzahligen Faktor von 1, 1000 oder 1000000. Für die HA-Statistiken die gespeicherte Einheit prüfen. Tageswerte werden in Wh, Leistungsmittel in W ausgegeben.
+
+```json
+{
+  "energy_history": {
+    "day": {"pvD":["solarCounter",1000],"homeD":["houseCounter",1000]},
+    "plot": {"pvW":["solarPower",1],"homeW":["housePower",1]}
+  }
+}
+```
+
+Der Browser übergibt nur die feste ID `energyDay` oder `energyPlot` und die Sequenznummer an `Wallpanel.history`. Die Antwort enthält `day` mit bis zu 128 Energiedifferenzen seit lokaler Mitternacht oder `plot` mit bis zu vier gleich langen Reihen vollständiger Stundenmittel. Nicht verfügbare Werte sind `null`. Der Server fragt über die Sitzung des angemeldeten Benutzers ausschließlich konfigurierte und aktuell sichtbare Sensoren ab. Die Kennung `end` ist der Anfragezeitpunkt. Die Statistik kann zeitlich zurückliegen. Zeitumstellungen ergeben bis zu 25 Intervalle. Die API fordert keinen automatischen Hintergrundabruf an.

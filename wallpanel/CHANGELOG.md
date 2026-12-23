@@ -1,3 +1,9 @@
+# 2.8.0
+
+- Tagesverbrauch und stündliche Leistungswerte lassen sich jetzt über die Recorder-Statistik von Home Assistant abfragen. Die optionale Zuordnung `energy_history` ist für jedes Dashboard verfügbar.
+- Der Client fordert nur die konfigurierte Auswahl über die bestehende Verbindung an. Raumverläufe und Energiestatistik können parallel eintreffen. Lücken bleiben sichtbar.
+- Keine neue Datenbank oder zusätzliche Verbindung. Vor dem Update die App sichern.
+
 # 2.7.0
 
 - Langer Druck auf ein Element kann direkt ein To-do anlegen. Unter **Bearbeiten → Einstellungen** je Dashboard aktivieren und die Dauer von 1.500 bis 5.000 ms einstellen. Standard sind 2.000 ms. Bestehende Dashboards bleiben zunächst unverändert.

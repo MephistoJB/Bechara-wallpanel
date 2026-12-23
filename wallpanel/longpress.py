@@ -11,7 +11,7 @@ from . import todos
 
 SINK = web.ResponseKey("longpress", object)
 SCRIPT = (Path(__file__).with_name("longpress.js")).read_bytes()
-VERSION = "2.7.0"
+VERSION = "2.8.0"
 FIELDS = {
     "t",
     "id",
