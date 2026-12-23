@@ -83,6 +83,7 @@ code {font:13px/1.5 ui-monospace,monospace;color:#345355}
   .split {grid-template-columns:1fr}
   header {gap:10px}
   nav {order:3;flex-basis:100%}
+  #tabs button {padding-inline:9px}
   main {padding-top:18px}
   .panel {padding:12px}
 }
@@ -95,11 +96,11 @@ code {font:13px/1.5 ui-monospace,monospace;color:#345355}
 #documentation form {flex:1 1 400px;max-width:690px}
 .doc-grid,.doc-fields {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px;align-items:start}
 .doc-fields {grid-template-columns:minmax(0,2fr) minmax(125px,1fr)}
-#doc-list {max-height:62vh;overflow:auto;gap:6px;padding:3px;margin:-3px}
-#doc-list button {flex:none;text-align:left;border-color:transparent;overflow-wrap:anywhere}
-#doc-list button:hover,#doc-list button.active {border-color:#94b4aa}
-#doc-list .row {gap:6px;margin-top:6px}
-#doc-list small {font-weight:400;font-variant-numeric:tabular-nums}
+:is(#doc-list,#todo-list) {max-height:62vh;overflow:auto;gap:6px;padding:3px;margin:-3px}
+:is(#doc-list,#todo-list) button {flex:none;text-align:left;border-color:transparent;overflow-wrap:anywhere}
+:is(#doc-list,#todo-list) button:hover,:is(#doc-list,#todo-list) button.active {border-color:#94b4aa}
+:is(#doc-list,#todo-list) .row {gap:6px;margin-top:6px}
+:is(#doc-list,#todo-list) small {font-weight:400;font-variant-numeric:tabular-nums}
 #doc-reader code {max-width:100%}
 .doc-tag {background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:2px 7px}
 .doc-text {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
@@ -110,6 +111,17 @@ code {font:13px/1.5 ui-monospace,monospace;color:#345355}
 .doc-references p {margin:10px 0}
 @media (max-width:780px) {
   .doc-grid {grid-template-columns:minmax(0,1fr)}
-  #doc-list {max-height:200px}
+  :is(#doc-list,#todo-list) {max-height:200px}
 }
 @media (max-width:540px) {.doc-fields {grid-template-columns:minmax(0,1fr)}}
+
+.todo-count {font-size:13px;border-color:var(--line);color:var(--muted)}
+.todo-count.pending {background:#fff1d9;color:#875412;border-color:#efcc95}
+.todo-count.pending:hover {background:#ffe5b9}
+.todo-links,.todo-links .stack {gap:6px}
+.todo-filters {flex:1 1 370px;max-width:690px}
+#todos .urgent {background:#fde9e8;color:var(--red)}
+#todos .urgent:before {background:var(--red)}
+#todo-reader strong {overflow-wrap:anywhere}
+#todo-reader textarea {resize:vertical;min-height:84px}
+#todos button {min-height:44px}

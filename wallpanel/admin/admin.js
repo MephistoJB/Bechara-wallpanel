@@ -26,7 +26,7 @@ const date = value => value ? new Date(value * 1000).toLocaleString('de-DE') : '
 const size = n => n < 1024 ? n + ' B' : (n/1024).toFixed(1) + ' KB';
 const changed = () => { dirty = true; };
 const abandon = () => !(dirty || noteDirty) || confirm('Ungespeicherte Änderungen verwerfen?');
-const abandonNote = () => !noteDirty || confirm('Ungespeicherten Eintrag verwerfen?');
+const abandonNote = () => !noteDirty || confirm(active === 'todos' ? 'Ungespeichertes To-do verwerfen?' : 'Ungespeicherten Eintrag verwerfen?');
 function notify(message, error=false) {
   clearTimeout(timer);
   $('toast').className = error ? 'error' : '';
@@ -214,7 +214,8 @@ function boards() {
       spread(badge(!d.enabled ? 'Deaktiviert' : d.published ? 'Veröffentlicht' : 'Entwurf',!d.enabled ? '' : d.published ? 'good' : 'warn'),
         muted(d.clients+' verbunden')),
       stack(title(d.name),d.url ? el('code','',address(d)) : muted(d.id+' · '+address(d))),
-      muted('Geändert am '+date(d.updated)),tools,
+      spread(muted('Geändert am '+date(d.updated)),
+        button(todoCount(d.open_todos),() => openBoard(d.id,'todos'),'todo-count'+(d.open_todos ? ' pending' : ''))),tools,
       el('div','row divider',
         button('Duplizieren',() => {
           const target = prompt('Neue eindeutige ID',d.id+'-kopie');
@@ -222,7 +223,7 @@ function boards() {
         },'plain'),
         button(d.enabled ? 'Deaktivieren':'Aktivieren',() => mutate('enable',{id:d.id,enabled:!d.enabled}),'plain'),
         button('Löschen',() => {
-          if (confirm('Dashboard „'+d.name+'“ mit seiner Dokumentation löschen? Nur die App-Sicherung enthält auch die Dokumentation.')) return mutate('delete',{id:d.id});
+          if (confirm('Dashboard „'+d.name+'“ mit Dokumentation und To-dos löschen? Nur die App-Sicherung enthält auch diese Einträge.')) return mutate('delete',{id:d.id});
         },'danger plain'))));
   }
   workspace.append(baseSettings(),grid);
@@ -248,7 +249,7 @@ async function diagnostics() {
         },'danger'))])))));
 }
 
-const sections = {code:'Code',preview:'Vorschau',assets:'Assets',entities:'Entitäten & Aktionen',access:'Zugriffsberechtigungen',settings:'Einstellungen',versions:'Versionen',documentation:'Dokumentation'};
+const sections = {code:'Code',preview:'Vorschau',assets:'Assets',entities:'Entitäten & Aktionen',access:'Zugriffsberechtigungen',settings:'Einstellungen',versions:'Versionen',documentation:'Dokumentation',todos:'To-dos'};
 const starter = '<!doctype html>\n<html lang="de">\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <link rel="stylesheet" href="style.css">\n  <script defer src="/client.js"></script>\n  <script defer src="dashboard.js"></script>\n</head>\n<body>\n  <h1>Mein Dashboard</h1>\n</body>\n</html>';
 async function openBoard(id, section) {
   if (id) doc = await api('/'+id);
@@ -283,7 +284,7 @@ async function show(section) {
   active = section;
   const m = doc.manifest;
   const board = doc.revision && overview.dashboards.find(d => d.id === m.id);
-  const notes = section === 'documentation';
+  const notes = section === 'documentation' || section === 'todos';
   heading.append(spread(row(button('‹ Übersicht',() => visit()),el('h1','',m.name || 'Neues Dashboard'),
     !board?.enabled && board ? badge('Deaktiviert','warn') : null,
     notes && board ? el('code','',board.id) : null,
@@ -293,7 +294,7 @@ async function show(section) {
         'Berechtigungen und Entitäten gelten sofort beim Speichern. Dateien werden erst mit der Veröffentlichung live.'));
   tabs.append(...Object.entries(sections).map(([id,name]) => button(name,() => show(id),active === id ? 'active':'')));
   if (notes) {
-    if (doc.revision) await documentation(m.id);
+    if (doc.revision) await (section === 'todos' ? todos(m.id) : documentation(m.id));
     else workspace.append(panel(title('Dashboard zuerst speichern'),
       muted('Sobald das Dashboard eine feste ID hat, kannst du hier Einträge anlegen.'),
       row(button('Dashboard speichern',() => save(false),'primary'))));
