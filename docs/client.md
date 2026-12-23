@@ -46,6 +46,47 @@ light.onclick = function () { Wallpanel.action('lamp_toggle'); };
 
 Lokale Dateien relativ zum Dashboard verlinken, etwa `assets/logo.png` oder `shared/logo.png`. Für neue Inhalte nur geprüften Code von vertrauenswürdigen Administratoren verwenden. Texte aus Home Assistant mit `textContent` setzen. Das vollständige Beispiel in [wallpanel/example](../wallpanel/example) trennt Markup, Styles und Ereignisbehandlung. Bei der Ersteinrichtung die Beispielentitäten austauschen. `wallpanel.clock` liefert die Serverzeit.
 
+## Externe HTTPS-Seiten
+
+Ab 2.1.0 kann jede veröffentlichte Anzeige eine öffentliche oder lokale HTTPS-Adresse ohne Domainliste oder App-Option einbetten. Das Tablet muss den Namen auflösen, das Ziel erreichen und dem TLS-Zertifikat vertrauen. Ein normales Element mit `src` fordert die Seite direkt beim Aufbau an.
+
+```html
+<iframe title="Übersicht" src="https://status.example/ansicht"
+        sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+```
+
+Auf dem Fire HD 8 empfiehlt sich ein Knopf und ein eigener Bereich für die externe Seite. Das folgende Beispiel lädt erst beim Antippen und gibt den Frame beim Schließen frei. So entsteht vor dem Öffnen kein externer Abruf, auch in WebViews ohne Lazy Loading.
+
+```html
+<button id="toggleView" aria-expanded="false" aria-controls="view">Übersicht öffnen</button>
+<div id="view"></div>
+<script>
+(function () {
+  var button = document.getElementById('toggleView');
+  var view = document.getElementById('view');
+  button.onclick = function () {
+    var frame = view.firstChild;
+    if (frame) {
+      view.removeChild(frame);
+    } else {
+      frame = document.createElement('iframe');
+      frame.title = 'Übersicht';
+      frame.setAttribute('sandbox', 'allow-scripts');
+      frame.setAttribute('referrerpolicy', 'no-referrer');
+      frame.src = 'https://status.example/ansicht';
+      view.appendChild(frame);
+    }
+    button.setAttribute('aria-expanded', view.firstChild ? 'true' : 'false');
+    button.textContent = view.firstChild ? 'Übersicht schließen' : 'Übersicht öffnen';
+  };
+}());
+</script>
+```
+
+In einer Anzeige mit interner Navigation den Frame auch beim Ansichtswechsel entfernen. Die Zurück-Taste außerhalb des Frames erreichbar halten. Ein `load`-Ereignis verrät bei fremden Dokumenten nicht, ob die Ansicht tatsächlich funktioniert. Mit Touch am Zielgerät prüfen. Die Editor-Vorschau unterbindet externe Einbettungen, `tools.dashboard preview` zeigt offline einen Platzhalter.
+
+JavaScript kann im Ziel laufen. Wegen der [vererbten Sandbox](security.md#externe-https-seiten) können Ressourcen und Daten trotz HTTP 200 fehlen. Die Ansicht braucht dann eine dafür vorgesehene Einbettungsseite des Anbieters. Kein HA-Login im Frame. Keine Benutzereingaben, HA-Zustände oder internen Pfade in Zieladressen übernehmen.
+
 ## Bibliothek
 
 Die Host-Seite öffnet einen WebSocket pro Anzeige unter `/dashboard/<id>/ws`, bei HTTPS mit WSS. `/client.js` verbindet sich im isolierten Dokument über einen MessageChannel mit der Host-Seite. Das unten beschriebene API bleibt unverändert. Im lokalen Einzeltest ohne Frame übernimmt die Bibliothek den Test-WebSocket selbst. Produktive Dashboard-Dateien laufen nur im Frame. Die Sandbox erlaubt weder Cookie- und Storage-Zugriff noch direkte Netzwerk-APIs. Für dynamische Inhalte die Wallpanel-API und für Cover den relativen Pfad `cover/<alias>?v=…` verwenden. Interne Adressen sind vertraulich und können verfallen. Sie liest keine Cookies oder Zugangsdaten aus JavaScript. Alle Registrierungen gelten bis zum Verlassen der Seite. Daher jedes Element und jeden Handler einmal beim Start registrieren.

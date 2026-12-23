@@ -14,6 +14,12 @@ Die Administration unter **Weboberfläche öffnen** ist über Ingress für aktiv
 
 Vor dem Update die App sichern und alte Dashboard-Tabs schließen. Die erste bisherige Adresse wird automatisch zur Basis. Weitere frühere Adressen bleiben für ihre ursprüngliche ID bis zum nächsten Speichern der Basis-URL erhalten. Das Optionsfeld `dashboards` dient nur der einmaligen Übernahme. Neue Anzeigen werden direkt in der Verwaltung angelegt. Nach dem Update die normalen Dashboard-Links neu öffnen. Interne Frame-Adressen sind vertraulich und ungeeignet als Lesezeichen.
 
+## Externe HTTPS-Seiten ab 2.1.0
+
+Veröffentlichte Dashboards akzeptieren normale HTML-Iframes mit HTTPS-Ziel ohne App-Option. Prüfe vor dem Update auch alte Dashboard-Dateien auf bisher blockierte Einbettungen. Die App überschreibt keine gespeicherten Dateien. Eine eigene Sperre in älterem Dashboard-JavaScript bleibt wirksam.
+
+Für Tablets den Frame erst beim Öffnen erzeugen und beim Verlassen entfernen. Verwende vertrauenswürdige Ziele, `referrerpolicy="no-referrer"` und `sandbox="allow-scripts"`. Keine Zugangsdaten oder Zustände in URLs. Die Zielseite kann Verbindungen ins Netz aufbauen. Die geerbte Sandbox kann Cookies, Anmeldung und Datenabrufe verhindern. Die Editor-Vorschau lädt keine solchen Seiten. Das Fully JavaScript Interface deaktivieren.
+
 ## Betrieb
 
 Dashboard-Dateien, die letzten 20 Dateistände und Sitzungen liegen unter /data. Die App in die HA-Sicherung einschließen, Sicherungen verschlüsselt aufbewahren. Vor Updates zusätzlich ZIP exportieren. ZIP enthält Quelltexte, Manifest und Assets. Sitzungen und Versionshistorie sind nur in der App-Sicherung enthalten. Für die Wiederherstellung einzelner Dateien den Versionsreiter verwenden. ZIP-Importe sind zunächst deaktiviert.

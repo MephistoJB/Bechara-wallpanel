@@ -529,6 +529,8 @@ Isoliere Administrationsoberfläche, Dashboard-Ausführung und Editor-Vorschau v
 
 Unterschiedliche Pfade sind keine Sicherheitsgrenze. Nur die minimale, vertrauenswürdige Host-Seite hält eine WebSocket-Verbindung. Führe individuell veröffentlichten Code in einem Sandbox-Iframe mit opaker Origin aus. Binde den Nachrichtenkanal an genau diesen Frame und erlaube ausschließlich definierte Aktionen im jeweiligen Benutzerkontext. Trenne OAuth-Vorgänge, Sitzungen und Dateirechte je Dashboard. Schütze auch gleichzeitig geöffnete Anzeigen und neu vergebene IDs vor der Übernahme früherer Rechte. Die Wallpanel-API und das Erscheinungsbild vorhandener Anzeigen bleiben erhalten.
 
+Erlaube in veröffentlichten Dashboards normale HTML-Iframes für lokale und öffentliche HTTPS-Seiten ohne Domainliste oder Zusatzkonfiguration. JavaScript der Zielseite bleibt der vererbten Sandbox mit opaker Origin und den Zielserverregeln unterworfen. Administration und Vorschau bleiben getrennt. Kein Proxy und keine zusätzliche Clientarbeit ohne angeforderten Frame. Prüfe Fremdzugriffe, Datenabrufe, Cookies, Navigation, Touchbedienung und die Rückkehr bei blockierten Inhalten.
+
 Entwickle ein nachvollziehbares Sicherheitsmodell für lokale und über einen Reverse-Proxy erreichbare Installationen.
 
 15. Home-Assistant-Add-on-Integration

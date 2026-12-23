@@ -68,6 +68,10 @@ node --check dashboards/eg-ku/dashboard.js
 - `zip` erzeugt `generated/dashboards/eg-ku/eg-ku.zip`. Nur Manifest, direkt im Stamm liegende HTML-, CSS- und JS-Quellen sowie lokale Dateien aus `assets/` werden ausgeliefert. Verwende [zulässige Pfade und Größen](../docs/operations.md). Prüfe weitere Skripte einzeln. Bündele keine Kopie von `/client.js` und keine privaten Notizen.
 - Aktualisiere die Dashboard-README. Halte Zuordnungen, offene Punkte, Bedienung, Teststand und eventuelle Abweichungen zur installierten Fassung fest. Prüfe den Diff und committe die eigenen Änderungen dieses Dashboards separat. Keine fremden Änderungen mitnehmen. Gib dem Nutzer Ordner, Screenshots, ZIP, gemessene Größen, Tests und verbleibende Einschränkungen an.
 
+## Externe HTTPS-Seiten
+
+Ab 2.1.0 [normale Iframes](../docs/client.md#externe-https-seiten) erst bei Bedarf erzeugen und beim Verlassen entfernen. Verwende eine geprüfte HTTPS-Adresse, einen Titel, `sandbox="allow-scripts"` und `referrerpolicy="no-referrer"`. Keine vertraulichen Werte in URLs oder Nachrichten. Plane eine gut erreichbare Zurück-Taste außerhalb des Frames ein. Die Vorschau lädt keine externen Seiten. Prüfe Daten, JavaScript, Touch und Rückkehr in einer isolierten Testinstanz. [Zielserver und Sandbox](../docs/security.md#externe-https-seiten) können eine vollständige Darstellung verhindern.
+
 ## Auslieferung nur im beauftragten Umfang
 
 Ein Erstellungsauftrag endet mit dem geprüften lokalen Ergebnis. Bei beauftragter Installation nutze die [Ingress-Verwaltung](../docs/admin.md). Vorab IDs und Versionsstand prüfen, die vorhandene Fassung sichern und Entitäten sowie Rollen abgleichen. **Ein ZIP-Import mit bestehender ID deaktiviert das Dashboard, entfernt die Live-Fassung und widerruft dessen Sitzungen.** Bei Aktualisierungen bevorzugt die betroffenen Dateien im Editor ersetzen. Änderungen an Manifest und Rechten gelten bereits beim Speichern.

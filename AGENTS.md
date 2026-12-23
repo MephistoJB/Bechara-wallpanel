@@ -18,6 +18,7 @@ Bei jedem Auftrag zum Erstellen oder Bearbeiten eines Dashboards zuerst [dashboa
 ## Architektur und Sicherheit
 
 - Trenne Administration, Backend und Dashboard-Client. Schütze die Administration über Ingress. Nur die vertrauenswürdige Host-Seite darf WebSockets öffnen. Dashboard-Dateien ausschließlich mit opaker Origin in einer Sandbox ausführen. Die Editor-Vorschau bleibt separat isoliert. Pfade allein trennen keine Rechte. Siehe [Sicherheitskonzept](docs/security.md).
+- HTTPS-Unterframes sind nur im veröffentlichten Dashboard erlaubt. Erhalte die vererbte opake Sandbox, die Host-Bindung und die gesperrte Vorschau. Lade externe Seiten nur bei Bedarf. Siehe [Client-Anleitung](docs/client.md#externe-https-seiten).
 - Liefere handgeschriebenes HTML, statisches CSS und Vanilla JavaScript aus. Halte den Dashboard-Client frei von Frameworks und generischen Renderern.
 - Bereite Daten serverseitig auf und prüfe dort Sitzungen, Dashboard-Berechtigungen sowie Entitäts- und Aktionsfreigaben. Halte Home-Assistant-Tokens serverseitig und führe Aktionen möglichst im Kontext des authentifizierten Benutzers aus.
 - Verwende eine persistente WebSocket-Verbindung pro Dashboard-Client. Sende beim Verbindungsaufbau einen Snapshot, danach nur Änderungen. Verwende kein regelmäßiges Entitäts-Polling.

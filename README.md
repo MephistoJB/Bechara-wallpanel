@@ -2,6 +2,8 @@
 
 Home-Assistant-App für individuell geschriebene HTML-Dashboards. Die Administration läuft in Home Assistant. Jedes Tablet öffnet direkt seine eigene Dashboard-URL. Die App bringt einen Editor, eine isolierte Vorschau, einen SQLite-Speicher und das austauschbare Beispiel **Zuhause** für 1280 × 800 mit.
 
+Ab Version 2.1.0 unterstützen alle veröffentlichten Dashboards [externe HTTPS-Seiten per Iframe](docs/client.md#externe-https-seiten). Vor dem Update bestehende Einbettungen prüfen, denn bisher blockierte Seiten können beim nächsten Laden Verbindungen aufbauen. Die [Sandbox und Zielserverregeln](docs/security.md#externe-https-seiten) gelten weiterhin. Der [Startvergleich](docs/iframe-performance.md) misst den Betrieb bei geschlossener Netzwerkkachel.
+
 ## Installation unter Home Assistant OS
 
 Vorausgesetzt sind Supervisor, eine unterstützte Core-Version mit PKCE, Ingress-Benutzer-ID und gefiltertem `subscribe_entities` sowie amd64 oder aarch64. Getesteter Versionsstand und Grenzen stehen im [Prüfbericht](docs/review.md).

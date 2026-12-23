@@ -22,6 +22,8 @@ Beim Upgrade dient die erste bisherige Adresse als gemeinsame Basis. Weitere fr�
 
 ## Vorschau und Sicherheit
 
+[Externe HTTPS-Frames](client.md#externe-https-seiten) bleiben in der Ingress-Vorschau blockiert. Vor dem Veröffentlichen Ziele, Datenweitergabe und die Bedienung bei blockierter Einbettung separat prüfen.
+
 Die Live-Vorschau rendert die lokale Startdatei nach einer kurzen Schreibpause. Im Reiter **Vorschau** gibt es mehr Platz. Größe und Drehung dort gelten nur für die Vorschau. Die Darstellung wird zum Einpassen skaliert. **Vollbild** nutzt den verfügbaren Ingress-Bereich und, sofern vom Browser erlaubt, den Vollbildmodus.
 
 Die Vorschau führt Dashboard-Code in einer isolierten Sandbox mit Beispieldaten aus. Sie sendet keine Schaltbefehle. Die Kommunikationsbibliothek ist simuliert. Nur die Beispiel-Aliase erhalten Testwerte, andere Aliase liefern null. Statisch eingebundene lokale Quellen, Bilder und einfache CSS-URLs werden eingebettet. Dynamisch konstruierte Ressourcenpfade, Module mit Importen, Netzwerkanfragen und die Anmeldung benötigen einen separaten Test am veröffentlichten Dashboard. Die Vorschau ersetzt keine Prüfung von fremdem JavaScript. Öffne ausschließlich überprüften Code, auch um Endlosschleifen und übermäßige Speichernutzung zu vermeiden.

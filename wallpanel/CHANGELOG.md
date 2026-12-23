@@ -1,3 +1,9 @@
+# 2.1.0
+
+- Alle veröffentlichten Dashboards können HTTPS-Seiten direkt per HTML-Iframe laden. Keine zusätzliche Konfiguration. Der Host und die Clientbibliothek bleiben unverändert.
+- Vor dem Update vorhandene Einbettungen prüfen. Bisher blockierte Ziele können beim nächsten Laden Anfragen auslösen. Eingebettete Seiten erben die Sandbox. Die Regeln des Zielservers können Anmeldung, Darstellung und Datenabrufe verhindern.
+- Erkennbare Frame-Aufrufe der Host-Seite und des OAuth-Callbacks werden vor der Anmeldung abgewiesen. Die Ingress-Vorschau bleibt offline.
+
 # 2.0.0
 
 - Eine gemeinsame Basis-URL in der Verwaltung. Aktive Veröffentlichungen sind sofort unter `/dashboard/<id>/` verfügbar. Der Link lässt sich in Übersicht und Editor kopieren.
