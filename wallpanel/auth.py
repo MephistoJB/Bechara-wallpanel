@@ -21,6 +21,13 @@ def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+def reject_embedded_login(request):
+    # X-Frame-Options alone doesn't prevent OAuth redirects or state changes.
+    # Legacy WebViews may omit Fetch Metadata altogether.
+    if request.headers.get("Sec-Fetch-Dest") in ("frame", "iframe", "embed", "object"):
+        raise web.HTTPForbidden()
+
+
 def allowed(manifest, user, admin):
     role = manifest["users"].get(user)
     mode = manifest["access"]
@@ -272,6 +279,7 @@ class Auth:
             return await api("auth/current_user")
 
     async def callback(self, request):
+        reject_embedded_login(request)
         state = request.query.get("state", "")
         entry = self.pending.get(state)
         if not entry or entry[0] < time.time() or not request.query.get("code"):

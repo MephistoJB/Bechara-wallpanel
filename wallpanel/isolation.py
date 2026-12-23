@@ -49,10 +49,12 @@ def shell(sid, doc, origin):
 
 def frame_policy(origin, key, tag):
     source = origin + FRAME.format(key=key, tag=tag)
+    # Descendant documents inherit the opaque sandbox. Keep the worker
+    # fallback (child-src) closed even on older WebViews.
     return (
         "sandbox allow-scripts; default-src 'none'; base-uri 'none'; "
         "frame-ancestors 'self'; form-action 'none'; connect-src 'none'; "
-        "worker-src 'none'; frame-src 'none'; child-src 'none'; "
+        "worker-src 'none'; frame-src https:; child-src 'none'; "
         f"script-src 'unsafe-inline' {origin}/client.js {source}; "
         f"style-src 'unsafe-inline' {source}; img-src {source} data:; "
         f"font-src {source} data:; media-src {source} data:"

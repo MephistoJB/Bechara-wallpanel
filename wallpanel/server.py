@@ -17,7 +17,7 @@ from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, w
 from PIL import Image
 
 from . import stream
-from .auth import Auth, allowed, digest, rpc
+from .auth import Auth, allowed, digest, reject_embedded_login, rpc
 from .isolation import FRAME, binding, frame_policy, shell
 from .storage import MB, ROOT, Store, archive, decode, optimize, require, unpack
 
@@ -401,6 +401,8 @@ class Server:
 
     async def dashboard(self, request):
         key, path = request.match_info["key"], request.match_info["path"]
+        if not path:
+            reject_embedded_login(request)
         origin = self.auth.origin(request, key)
         doc = self.store.boards().get(key)
         if not doc or not doc["enabled"] or not doc["live"]:
