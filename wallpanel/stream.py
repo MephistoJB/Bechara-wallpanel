@@ -11,12 +11,13 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from fractions import Fraction
 from zoneinfo import ZoneInfo
 
 from aiohttp import ClientError, WSMsgType, web
 from PIL import Image
 
-from . import alarm, longpress, media
+from . import alarm, longpress, media, notifications
 from .energy_history import Energy
 from .room_history import Room
 
@@ -51,6 +52,8 @@ SERVICES = {
         "set_cover_position": {"position": (0, 100)},
     },
     "climate": {"set_temperature": {"temperature": (5, 35)}},
+    "number": {"set_value": {"value": None}},
+    "select": {"select_option": {"option": None}},
 }
 WEATHER = dict(
     sunny="Sonnig",
@@ -89,6 +92,8 @@ MONTHS = [
 CLOCK = "wallpanel.clock"
 TRANSFORMS = (
     "raw",
+    "changed",
+    notifications.MODE,
     "number",
     "temperature",
     "date",
@@ -102,6 +107,30 @@ TRANSFORMS = (
 
 def numeric(value):
     return type(value) in (float, int) and abs(value) < 1e100 and math.isfinite(value)
+
+
+def valid_options(options):
+    return (
+        isinstance(options, list)
+        and 1 <= len(options) <= 64
+        and all(
+            isinstance(v, str)
+            and 1 <= len(v) <= 128
+            and v == v.strip()
+            and v.isprintable()
+            for v in options
+        )
+        and len(set(options)) == len(options)
+    )
+
+
+def on_grid(value, low, high, step):
+    # Compare decimal values exactly, including fractional and negative ranges.
+    if not all(map(numeric, (value, low, high, step))):
+        return False
+    if not low <= value <= high or step <= 0:
+        return False
+    return not (Fraction(str(value)) - Fraction(str(low))) % Fraction(str(step))
 
 
 def check(ok):
@@ -185,8 +214,9 @@ def validate(manifest):
     try:
         ZoneInfo(manifest.get("timezone", "Europe/Berlin"))
         aliases, readable, actions = set(), set(), set()
+        inbox_alias = None
         rows = manifest.get("entities", [])
-        check(isinstance(rows, list) and len(rows) <= 272)
+        check(isinstance(rows, list) and len(rows) <= 384)
         for row in rows:
             alias, entity = row["alias"], row["entity"]
             check(
@@ -200,7 +230,10 @@ def validate(manifest):
                 type(row.get("read", False)) is bool
                 and type(row.get("control", False)) is bool
             )
-            if row.get("read"):
+            if row.get("read") and row.get("transform") not in (
+                "changed",
+                notifications.MODE,
+            ):
                 readable.add(alias)
             mode = row.get("transform", "raw")
             check(mode in TRANSFORMS or mode in FEEDS)
@@ -219,6 +252,22 @@ def validate(manifest):
                 check(mode in ("date", "time") and not attrs and not row.get("control"))
             if mode == "history":
                 check(not attrs and entity.startswith("sensor."))
+            if mode == "changed":
+                check(row.get("read") and not row.get("control") and not attrs)
+            if (
+                mode == notifications.MODE
+                or entity == notifications.ENTITY
+                or "dismiss" in row
+            ):
+                check(
+                    inbox_alias is None
+                    and entity == notifications.ENTITY
+                    and mode == notifications.MODE
+                    and row.get("read")
+                    and row.get("control", False) is row.get("dismiss", False)
+                    and not attrs
+                )
+                inbox_alias = alias
             if mode in FEEDS:
                 check(entity.startswith(FEEDS[mode].domain + ".") and row.get("read"))
                 check(not attrs and not row.get("control"))
@@ -240,6 +289,17 @@ def validate(manifest):
                     or (service == "turn_on" and not params)
                 )
                 for field, bounds in params.items():
+                    if field == "option":
+                        check(row.get("read") and valid_options(bounds))
+                        continue
+                    if field == "value":
+                        check(
+                            row.get("read")
+                            and isinstance(bounds, list)
+                            and len(bounds) == 3
+                            and on_grid(bounds[1], *bounds)
+                        )
+                        continue
                     check(
                         isinstance(bounds, list)
                         and len(bounds) == 2
@@ -248,6 +308,7 @@ def validate(manifest):
                     check(
                         limits[field][0] <= bounds[0] <= bounds[1] <= limits[field][1]
                     )
+        check(inbox_alias not in actions)
         history_sources(manifest)
         media.validate(manifest)
         groups = manifest.get("aggregates", [])
@@ -270,7 +331,7 @@ def validate(manifest):
         raise ValueError("Ungültiges Manifest") from exc
 
 
-def command(message, actions):
+def command(message, actions, states=None):
     key = message["id"]
     check(
         identifier(key)
@@ -282,6 +343,25 @@ def command(message, actions):
     limits = action.get("params", {})
     check(isinstance(params, dict) and params.keys() == limits.keys())
     for name, value in params.items():
+        if name in ("option", "value"):
+            item = (states or {}).get(entity, {})
+            check(item.get("s") not in (None, "unknown", "unavailable"))
+            attrs = item.get("a", {})
+            if name == "option":
+                check(
+                    isinstance(value, str)
+                    and value in limits[name]
+                    and isinstance(attrs.get("options"), list)
+                    and value in attrs["options"]
+                )
+            else:
+                check(on_grid(value, *limits[name]))
+                check(
+                    on_grid(
+                        value, attrs.get("min"), attrs.get("max"), attrs.get("step")
+                    )
+                )
+            continue
         check(numeric(value) and limits[name][0] <= value <= limits[name][1])
         if name in ("brightness", "position"):
             check(type(value) is int)
@@ -324,6 +404,13 @@ def project(row, item, zone):
     if value in ("unknown", "unavailable", None):
         return None
     mode = row.get("transform", "raw")
+    if mode == "changed":
+        stamp = item.get("lc")
+        return (
+            round(stamp * 1000)
+            if numeric(stamp) and 0 <= stamp < 253402300800
+            else None
+        )
     if mode in ("temperature", "number"):
         n = number(value)
         if n is None:
@@ -752,11 +839,17 @@ def patch(states, event, entities):
         states.pop(entity, None)
     for entity, data in event.get("a", {}).items():
         if entity in entities:
-            states[entity] = {"s": data.get("s"), "a": data.get("a", {})}
+            states[entity] = {
+                "s": data.get("s"),
+                "a": data.get("a", {}),
+                "lc": data.get("lc"),
+            }
     for entity, delta in event.get("c", {}).items():
         if entity not in states:
             continue
         additions = delta.get("+", {})
+        if "lc" in additions or "s" in additions:
+            states[entity]["lc"] = additions.get("lc")
         if "s" in additions:
             states[entity]["s"] = additions["s"]
         attrs = states[entity]["a"]
@@ -802,6 +895,13 @@ class Stream:
         self.alarm = alarm.Alarm(self, panels) if panels else None
         self.clock = CLOCK in self.entities
         self.entities.discard(CLOCK)
+        self.notifications = notifications.ENTITY in self.entities
+        self.dismiss_alias = next(
+            (r["alias"] for r in self.rows if control and r.get("dismiss")),
+            None,
+        )
+        self.entities.discard(notifications.ENTITY)
+        self.inbox = None
         self.feeds = None
         self.pending = {}
         self.serial = 1
@@ -932,7 +1032,12 @@ class Stream:
                     if request.get("t") == "history":
                         await self.request_room(request, now)
                         continue
-                payload = command(request, self.actions)
+                if key and request.get("t") == "dismiss" and self.inbox:
+                    payload = self.inbox.dismiss(request)
+                else:
+                    payload = command(
+                        request, self.actions, getattr(self, "states", None)
+                    )
                 if self.media and payload["domain"] == "media_player":
                     payload = self.media.main_command(payload)
             except (TypeError, KeyError, ValueError, RecursionError):
@@ -960,6 +1065,9 @@ class Stream:
             key, entity = row["alias"], row["entity"]
             item = self.states.get(entity, {})
             raw[key] = item.get("s")
+            if entity == notifications.ENTITY:
+                result[key] = self.inbox.value if self.inbox else None
+                continue
             if row.get("transform") in FEEDS:
                 result[key] = self.feeds.values.get((row["transform"], entity))
                 continue
@@ -987,6 +1095,9 @@ class Stream:
         self.states, self.histories = {}, {}
         # Closing the upstream socket cancels all remaining HA subscriptions.
         self.feeds = Subscriptions(self.rows, self.zone)
+        self.inbox = (
+            notifications.Inbox(self.dismiss_alias) if self.notifications else None
+        )
         async with asyncio.timeout(15):
             check((await ha.receive_json())["type"] == "auth_required")
             await ha.send_json(
@@ -1015,6 +1126,8 @@ class Stream:
             await self.alarm.start()
         if self.feeds.sources:
             await self.feeds.sync(self, ha)
+        if self.inbox:
+            await self.inbox.start(self, ha)
         self.delay = 1
         pending = {}
         flush = None
@@ -1052,6 +1165,8 @@ class Stream:
                     await self.room_result(reply)
                 elif reply.get("id") in self.feeds.active:
                     state_update = self.feeds.receive(reply)
+                elif self.inbox and self.inbox.accepts(reply.get("id")):
+                    state_update = await self.inbox.receive(reply, self, ha)
                 elif (
                     self.alarm
                     and reply["type"] == "result"
@@ -1125,6 +1240,8 @@ class Stream:
             ):
                 pass
             self.stats["online"] = False
+            if self.inbox:
+                self.inbox.invalidate()
             if self.alarm:
                 self.alarm.reset()
             if self.media:

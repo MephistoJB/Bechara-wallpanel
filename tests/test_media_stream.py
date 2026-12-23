@@ -112,7 +112,7 @@ def test_media_allowlist():
         stream.validate(m)
     m = panel(NODE)
     m["entities"] += [
-        {"alias": "a" + str(i), "entity": "light.example"} for i in range(266)
+        {"alias": "a" + str(i), "entity": "light.example"} for i in range(385 - len(m["entities"]))
     ]
     with pytest.raises(ValueError):
         stream.validate(m)

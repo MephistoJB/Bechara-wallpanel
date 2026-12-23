@@ -1,4 +1,3 @@
-/* Wallpanel v1. ES5, no polling or command replay. */
 (function (window) {
   'use strict';
   if (window.Wallpanel) return;
@@ -12,7 +11,7 @@
   function notify(list, value) {
     if (!list) return;
     for (var i = 0, n = list.length; i < n; i++) {
-      try { list[i](value); } catch (e) { /* isolate dashboard callbacks */ }
+      try { list[i](value); } catch (e) { }
     }
   }
 
@@ -98,6 +97,7 @@
     return true;
   }
   var api = window.Wallpanel = {
+    dismiss: function(id,item){return send({t:'dismiss',id:id,item:item});},
     reportHold: function (m) { return m.t==='hold' && send(m); },
     subscribe: function (alias, fn) {
       (listeners[alias] || (listeners[alias] = [])).push(fn);

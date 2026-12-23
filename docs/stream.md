@@ -31,7 +31,7 @@ Dieses Beispiel zeigt den für den Stream relevanten Teil eines Manifests.
 }
 ```
 
-Entitäts-IDs gegen die tatsächlichen IDs austauschen. Aliase und Aktions-IDs sind jeweils eindeutig, beginnen mit einem ASCII-Buchstaben und dürfen danach Buchstaben, Ziffern, Bindestrich und Unterstrich enthalten. Maximal 63 Zeichen. `constructor` und `prototype` sind reserviert. Pro Dashboard sind bis zu 272 Einträge mit je 32 Attributen sowie 64 Aggregate möglich. Eine Entität darf unter verschiedenen Aliasen mehrfach verwendet werden.
+Entitäts-IDs gegen die tatsächlichen IDs austauschen. Aliase und Aktions-IDs sind jeweils eindeutig, beginnen mit einem ASCII-Buchstaben und dürfen danach Buchstaben, Ziffern, Bindestrich und Unterstrich enthalten. Maximal 63 Zeichen. `constructor` und `prototype` sind reserviert. Pro Dashboard sind ab 2.10.0 bis zu 384 Einträge mit je 32 Attributen sowie 64 Aggregate möglich. Eine Entität darf unter verschiedenen Aliasen mehrfach verwendet werden.
 
 `read` und `control` sind separate boolesche Freigaben und standardmäßig aus. Jede Aktion erfordert zusätzlich Steuerrechte am Dashboard und die [Berechtigung in Home Assistant](https://contributors.home-assistant.io/core/internals/permissions/). Dienste laufen als `call_service` im Benutzerkontext mit einer vom Server vorgegebenen Zielentität. Für Gruppen, Skripte oder andere indirekte Wirkungen gilt der in Home Assistant konfigurierte Wirkungsbereich. Nur tatsächlich gewünschte Geräte freigeben.
 
@@ -40,6 +40,8 @@ Entitäts-IDs gegen die tatsächlichen IDs austauschen. Aliase und Aktions-IDs s
 | transform | Ausgabe |
 |---|---|
 | `raw` (Standard) | Zustand als Zeichenkette |
+| `changed` | Letzter Zustandswechsel laut HA in Unix-Millisekunden. Eigener Lesealias ohne Attribute, Steuerung oder Verwendung als Aggregatquelle |
+| `persistent_notifications` | Einmalig über `wallpanel.notifications`. Begrenzter Bestand der persistenten HA-Mitteilungen, siehe unten |
 | `number`, `temperature` | Dezimalkomma mit `digits` Nachkommastellen (0–4, Standard 1), Temperatur mit Einheit °C, °F oder K |
 | `date`, `time` | Deutscher Wochentag mit Tag und Monat bzw. Stunde und Minute aus ISO-Werten. `wallpanel.clock` liefert die Serverzeit im Minutentakt, Standardzone Europe/Berlin |
 | `weather` | Objekt mit übersetztem Wetterzustand und gewählten Attributen, etwa `temperature` |
@@ -59,21 +61,61 @@ Aggregate verwenden die Rohzustände explizit lesbarer Quellaliase. `any` liefer
 
 ### Aktionskatalog
 
-| Domain | Dienste und zulässige numerische Bereiche |
+| Domain | Dienste und zulässige Parameter |
 |---|---|
 | light | toggle, turn_off, turn_on optional mit brightness 0–255 |
 | switch, input_boolean, fan | toggle, turn_off, turn_on |
 | media_player | media_play_pause, media_play, media_pause, media_next_track, media_previous_track, volume_up, volume_down, volume_set mit volume_level 0–1 |
 | cover | open_cover, close_cover, stop_cover, set_cover_position mit position 0–100 |
 | climate | set_temperature mit temperature 5–35 |
+| number | set_value mit value gemäß Minimum, Maximum und Schrittweite |
+| select | select_option mit option aus einer expliziten Liste |
 
 Im Manifest steht der Dienst ohne Domain. Für jede parametrisierte Aktion legt `params` die Grenzen inklusive beider Endpunkte fest. Engere Grenzen sind zulässig. Der Aufruf muss exakt die definierten Parameter liefern. Helligkeit und Position erfordern ganze Zahlen. Home Assistant kann je nach Gerät weitere Einschränkungen anwenden.
+
+#### Zahlen und Auswahlfelder ab 2.10.0
+
+Beide Dienste setzen Lese- und Steuerfreigabe voraus. Im Editor unter **Entitäten & Aktionen** die Entität freigeben, die Aktion hinzufügen und bei Zahlen alle drei Grenzen eintragen. Bei einer Auswahl je Zeile einen internen HA-Wert eingeben. Beispiel für zwei Entitätszeilen
+
+```json
+[
+  {"alias":"offset","entity":"number.offset","read":true,"control":true,
+   "actions":[{"id":"offset_set","service":"set_value","params":{"value":[-2,2,0.1]}}]},
+  {"alias":"profile","entity":"select.profile","read":true,"control":true,
+   "actions":[{"id":"profile_set","service":"select_option","params":{"option":["normal","eco"]}}]}
+]
+```
+
+Der Server prüft jede Änderung gegen das Manifest und die aktuellen Attribute der freigegebenen Entität. Bei [number](https://www.home-assistant.io/integrations/number/) muss der Wert auf beiden Rastern ab dem jeweiligen Minimum liegen. Im Manifest muss auch das Maximum bei positiver Schrittweite erreichbar sein. Bei [select](https://www.home-assistant.io/integrations/select/) sind 1 bis 64 verschiedene Optionen mit jeweils höchstens 128 druckbaren Zeichen zulässig. Verwende den internen Wert aus `options`. Fehlende Grenzen, unbekannter Zustand oder eine inzwischen unzulässige Auswahl sperren den Befehl.
+
+```js
+Wallpanel.action('offset_set', {value: 0.3});
+Wallpanel.action('profile_set', {option: 'eco'});
+```
+
+Die Beispiele sind unabhängige Benutzeraktionen. Dezimalwerte vor dem Senden auf die gewünschte Präzision runden. Beim Öffnen oder bei einer Wiederverbindung keine Aktionen senden. Bestätigte Werte aus dem Zustandsstrom anzeigen.
 
 ### Direktabos ab Version 2.4.0
 
 Beliebige Dashboards können neben Zustandsattributen auch strukturierte Daten einer ausdrücklich lesbaren Entität abonnieren. Jede Auswahl unter **Aufbereitung** ist an eine Domain gebunden. Der Server verwaltet je Benutzerverbindung ein Abo pro Kombination aus festem Lesebefehl und Entität. Mehrere Aliase teilen sich dieses Abo. Das Dashboard erhält die Daten mit dem gewohnten `Wallpanel.subscribe`. Die Registrierung, Abmeldung und erneute Anmeldung bei Verbindungswechseln liegen im Backend. Ein verweigertes Abo bleibt bis zur erneuten Verfügbarkeit der Quelle oder einem Verbindungswechsel gesperrt. Verspätete Nachrichten eines alten Abos werden verworfen.
 
 Neue Quellen werden serverseitig in `FEEDS` mit Domain, festem Lesebefehl und einem Decoder für ein begrenztes Ergebnis eingetragen. Zeitabhängige Quellen können zusätzlich eine Funktion für den lokalen Datumswechsel definieren. Im Editor die Auswahl für die jeweilige Domain ergänzen. Weder ein importiertes Manifest noch ein Dashboard darf HA-Befehle, Optionen oder Ziel-IDs zur Laufzeit vorgeben.
+
+#### Persistente HA-Mitteilungen ab 2.10.0
+
+Im Editor `wallpanel.notifications` über **ID manuell hinzufügen** einmal eintragen. Der Server verwendet [persistent_notification/subscribe](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/components/persistent_notification/__init__.py) auf der HA-Verbindung des angemeldeten Benutzers. Das erste Ereignis `current` liefert den Bestand. Danach folgen [added, updated und removed](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/components/persistent_notification/helpers.py). Bei der Wiederverbindung beginnt das Abo neu. Die virtuelle Quelle gehört nicht in eine Aggregatgruppe.
+
+```json
+{"alias":"inbox","entity":"wallpanel.notifications","transform":"persistent_notifications","read":true}
+```
+
+`Wallpanel.subscribe('inbox', callback)` liefert zuerst `null`, dann ein Objekt mit `items` und `truncated`. Bei fehlender Berechtigung oder ungültiger Antwort bleibt die Quelle unbekannt. Die Liste enthält höchstens 32 aktive Einträge. Nur wenn eine Entfernung einen gekürzten Bestand betrifft, wird über dieselbe Verbindung der aktuelle Bestand einmalig nachgefragt. Bei `null`, Verbindungsverlust oder `truncated: true` keine Entwarnung aus fehlenden Einträgen ableiten.
+
+Jeder Eintrag enthält die stabile opake Quellkennung `id`, `time` aus HA in Unix-Millisekunden oder `null`, `title` bis 160 und `message` bis 2048 Zeichen. Als Text darstellen und vertrauliche Inhalte weder speichern noch in Diagnosen übernehmen. Der Server blendet Felder mit erkannten Zugangsdaten oder URLs aus. Dieser Filter kann vertrauliche Inhalte nicht zuverlässig erkennen. Die Quelle nur auf Anzeigen freigeben, auf denen die Mitteilungen des HA-Kontos sichtbar sein dürfen.
+
+**Einzeln in HA entfernen** ist eine optionale, zusätzliche Freigabe mit Wirkung für alle Benutzer in Home Assistant. Sie erfordert `"control":true` und `"dismiss":true` in derselben Zeile, die Steuerrolle am Dashboard und die Berechtigung des HA-Kontos. Dann enthält jeder Eintrag eine zusätzliche kurzlebige Kennung `item`. Der Alias muss sich von allen Aktions-IDs unterscheiden.
+
+Erst nach bewusster Auswahl `Wallpanel.dismiss('inbox', meldung.item)` aufrufen. Der Server akzeptiert ausschließlich die aktuelle Kennung auf dieser Verbindung. Ein Update, eine Entfernung oder eine Wiederverbindung macht die vergangene Kennung ungültig. Der Server löst das Ziel auf und ruft [persistent_notification.dismiss](https://www.home-assistant.io/integrations/persistent_notification/) für genau eine HA-ID auf. Es gibt keinen Sammelbefehl. Die Rückmeldung über `Wallpanel.onAck` trägt den Alias als `id`. Erst die bestätigte Änderung im Abo aktualisiert den Bestand. Ein Fehler oder Zeitablauf liefert keine Bestätigung der Entfernung.
 
 #### Offene Aufgaben
 

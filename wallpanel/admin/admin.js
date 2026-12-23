@@ -445,12 +445,13 @@ function assets(shared) {
 const toggles = ['toggle','turn_on','turn_off'];
 const services = {
   switch:toggles,fan:toggles,input_boolean:toggles,light:toggles,
+  number:['set_value'],select:['select_option'],
   climate:['set_temperature'],cover:['open_cover','close_cover','stop_cover','set_cover_position'],
   media_player:['media_play_pause','media_play','media_pause','media_next_track','media_previous_track','volume_up','volume_down','volume_set']
 };
-const limits = {turn_on:['brightness',0,255],set_temperature:['temperature',5,35],set_cover_position:['position',0,100],volume_set:['volume_level',0,1]};
+const limits = {turn_on:['brightness',0,255],set_temperature:['temperature',5,35],set_cover_position:['position',0,100],volume_set:['volume_level',0,1],set_value:['value',null,null,null]};
 const weatherFeeds = {forecast:'3 Folgetage',forecast_daily:'Bis zu 7 Tage',forecast_hourly:'Bis zu 23 kommende Stunden'};
-const transforms = {raw:'Zustand',temperature:'Temperatur',number:'Zahl',weather:'Wetter',
+const transforms = {raw:'Zustand',changed:'Letzter Zustandswechsel (ms)',temperature:'Temperatur',number:'Zahl',weather:'Wetter',
   ...Object.fromEntries(Object.entries(weatherFeeds).map(([k,v])=>[k,'Direktabo · '+v])),
   todo:'Direktabo · Offene Aufgaben',calendar:'Kalender',media:'Medien',history:'Historie',time:'Uhrzeit',date:'Datum'};
 function entities() {
@@ -462,6 +463,7 @@ function entities() {
     let next = alias, i=1;
     while (m.entities.some(e=>e.alias===next)) next=alias+'_'+i++;
     const entry = {entity,alias:next,read:true,control:false,actions:[],attributes:[],transform:entity==='wallpanel.clock'?'time':'raw'};
+    if (entity==='wallpanel.notifications') entry.transform='persistent_notifications';
     m.entities.unshift(entry);
     cards.prepend(entityCard(entry));
     changed();
@@ -510,15 +512,27 @@ function entities() {
     function draw(action) {
       const p = domain==='light'||action.service!=='turn_on' ? limits[action.service] : null;
       const line = row(label('Aktion',el('code','',action.service)),label('Aktions-ID',input(action.id,v => { action.id=v; changed(); })));
+      if (action.service==='select_option') {
+        const options = el('textarea','');
+        options.rows=4;
+        options.value=action.params.option.join('\n');
+        options.oninput=()=>{
+          action.params.option=options.value.split('\n').map(s=>s.trim()).filter(Boolean);
+          changed();
+        };
+        line.append(label('Erlaubte HA-Optionen, eine je Zeile',options));
+      }
       if (p) {
         const [name,lo,hi] = p;
         const bounds = row();
         function fields() {
           bounds.replaceChildren();
           if (!action.params?.[name]) return;
-          for (const [i,text] of ['Min.','Max.'].entries()) {
+          const names = name==='value' ? ['Min.','Max.','Schrittweite'] : ['Min.','Max.'];
+          for (const [i,text] of names.entries()) {
             const field = input(action.params[name][i],v => { action.params[name][i]=v; changed(); },'number');
-            Object.assign(field,{min:lo,max:hi,step:'any'});
+            field.step='any';
+            if (name!=='value') Object.assign(field,{min:lo,max:hi});
             bounds.append(label(text,field));
           }
         }
@@ -535,6 +549,7 @@ function entities() {
       const service = picker.value, a = {id:entry.alias+'_'+service,service,params:{}};
       const p = limits[service];
       if (p && service!=='turn_on') a.params[p[0]]=p.slice(1);
+      if (service==='select_option') a.params.option=[];
       entry.actions ??= [];
       entry.actions.push(a);
       draw(a);
@@ -556,9 +571,19 @@ function entities() {
           entry.control = false;
         }
         set('entity')(v);
+        if (v==='wallpanel.notifications') {
+          entry.transform='persistent_notifications';
+          entry.control=false;
+        } else if (entry.transform==='persistent_notifications') {
+          entry.transform='raw';
+          entry.control=false;
+          delete entry.dismiss;
+        }
       });
       entity.onchange = draw;
       const available = {...transforms};
+      const inbox = entry.entity==='wallpanel.notifications';
+      if (inbox) available.persistent_notifications='Direktabo · Persistente Mitteilungen';
       if (!entry.entity.startsWith('weather.')) {
         for (const key of Object.keys(weatherFeeds)) if (entry.transform!==key) delete available[key];
       }
@@ -568,14 +593,27 @@ function entities() {
       const fields = row(label('Entitäts-ID',entity),label('Alias',input(entry.alias,set('alias'))),label('Aufbereitung',mode));
       if (['number','temperature'].includes(entry.transform)) fields.append(label('Stellen',input(entry.digits??1,set('digits'),'number')));
       const isAlarm = entry.entity.startsWith('alarm_control_panel.');
+      const needsRead = /^(number|select)\./.test(entry.entity);
       const read = check('Lesen',entry.read,set('read'));
+      if (inbox) {
+        mode.disabled=true;
+        read.querySelector('input').disabled=entry.control;
+      }
+      if (needsRead && entry.control) read.querySelector('input').disabled=true;
       if (isAlarm && entry.control) {
         read.querySelector('input').disabled = true;
         mode.disabled = true;
       }
-      const flags = row(read,check('Steuern',entry.control,v => {
+      const flags = row(read,check(inbox?'Einzeln in HA entfernen':'Steuern',entry.control,v => {
+        if (inbox) {
+          if (v && !confirm('Die Aktion entfernt die ausgewählte Mitteilung in Home Assistant für alle Benutzer. Freigeben?')) { draw(); return; }
+          if (v) Object.assign(entry,{read:true,control:true,dismiss:true,actions:[],attributes:[]});
+          else { entry.control=false; delete entry.dismiss; }
+          changed(); draw(); return;
+        }
         if (!v && (entry.actions?.length || entry.alarm?.length) && !confirm('Alle Aktionen dieser Entität entfernen?')) { draw(); return; }
         if (!v) { entry.actions=[]; delete entry.alarm; }
+        if (v && needsRead) entry.read=true;
         if (v && isAlarm) {
           if ((entry.attributes?.length || entry.actions?.length || (entry.transform || 'raw')!=='raw') &&
               !confirm('Für Alarmaktionen nur den Zustand lesen und bisherige Attribute und Aktionen entfernen?')) { draw(); return; }
@@ -592,17 +630,20 @@ function entities() {
       })));
       card.replaceChildren(spread(title(current?.name || entry.entity),button('Entfernen',() => remove(m.entities,entry,card),'danger plain')),
         fields, flags);
-      if (!(isAlarm && entry.control) && entry.read && entry.entity!=='wallpanel.clock' && !forecast && !['history','todo'].includes(entry.transform)) {
+      if (!(isAlarm && entry.control) && entry.read && !inbox && entry.entity!=='wallpanel.clock' && !forecast && !['changed','history','todo'].includes(entry.transform)) {
         card.append(el('h3','','Attribute'),choices,row(attr,button('Ergänzen',() => {
           if (!attr.value) return;
           set('attributes')([...new Set([...(entry.attributes || []),attr.value])]); draw();
         })));
       } else if (entry.attributes?.length) card.append(choices);
+      if (entry.transform==='changed') card.append(muted('Zeitpunkt des letzten Zustandswechsels in Unix-Millisekunden. Nur Lesen aktivieren und Attribute abwählen.'));
+      if (inbox) card.append(muted('Bis zu 32 Mitteilungen inklusive Text aus dem HA-Konto des Benutzers. Für öffentlich einsehbare Anzeigen ungeeignet. Das Entfernen muss gesondert freigegeben werden und wirkt für alle Benutzer in HA.'));
+      if (entry.control && needsRead) card.append(muted('Werte und Optionen müssen sowohl hier als auch aktuell in Home Assistant erlaubt sein.'));
       if (forecast || entry.transform==='todo') {
         const info = forecast ? 'Wetterentität (weather.*) · '+weatherFeeds[entry.transform]+'.' : 'Aufgabenliste (todo.*) für bis zu zehn offene Titel.';
         card.append(el('p','',info+' Nur Lesen aktivieren und Attribute abwählen.'));
       }
-      if (entry.control) card.append(actions(entry));
+      if (entry.control && !inbox) card.append(actions(entry));
     }
     draw();
     return card;
@@ -616,7 +657,8 @@ function entities() {
   }
   (m.aggregates || []).forEach(groupCard);
   m.entities.forEach(entry=>cards.append(entityCard(entry)));
-  workspace.append(stack(panel(title('Entitäten freigeben'),row(query,button('ID manuell hinzufügen',()=>add(query.value))),list),
+  workspace.append(stack(panel(title('Entitäten freigeben'),row(query,button('ID manuell hinzufügen',()=>add(query.value))),
+    muted('Für persistente HA-Mitteilungen die ID wallpanel.notifications einmal manuell hinzufügen.'),list),
     panel(spread(title('Gruppen'),button('+ Gruppe',()=>{
       m.aggregates ??= [];
       const g = {alias:'',op:'any',sources:[]};

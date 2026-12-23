@@ -10,9 +10,10 @@ from .storage import ROOT
 
 HOST_JS = (ROOT / "host.js").read_text()
 ALARM_JS = (ROOT / "alarm-host.js").read_text() + "\n" + HOST_JS
+MEMORY_JS = (ROOT / "memory-host.js").read_text() + "\n"
 HASHES = {
     script: base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
-    for script in (HOST_JS, ALARM_JS)
+    for script in (HOST_JS, ALARM_JS, MEMORY_JS + HOST_JS, MEMORY_JS + ALARM_JS)
 }
 HOST = """<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -20,7 +21,7 @@ HOST = """<!doctype html><html><head><meta charset="utf-8">
 <style>body{margin:0;background:#111}iframe{position:fixed;width:100%%;height:100%%;border:0}
 button{position:fixed;top:8px;right:8px;min-height:44px}</style></head>
 <body><iframe id="panel" title="Dashboard" sandbox="allow-scripts" referrerpolicy="no-referrer"
-data-frame="%s" data-proof="%s"></iframe>
+data-frame="%s" data-proof="%s"%s></iframe>
 <button hidden id="refresh">Dashboard neu laden</button>
 %s<script>%s</script></body></html>"""
 REPORT = """<a href="report?panel=1" style="position:fixed;right:8px;bottom:8px;
@@ -36,12 +37,25 @@ def binding(sid, doc, scope):
     return hmac.digest(sid.encode(), message.encode(), "sha256").hex()
 
 
-def shell(sid, doc, origin, report=False):
+def shell(sid, doc, origin, report=False, *, user=None, control=False):
     alarm = origin.startswith("https://") and any(
         row.get("control") and row.get("alarm")
         for row in doc["manifest"].get("entities", [])
     )
     script = ALARM_JS if alarm else HOST_JS
+    scope = ""
+    if user and doc["manifest"].get("display_memory") is True:
+        script = MEMORY_JS + script
+        # The device store must never cross users, rights or dashboard generations.
+        identity = (
+            user,
+            doc["manifest"]["id"],
+            doc.get("generation", 0),
+            doc.get("publication", 0),
+            bool(control),
+        )
+        tag = hashlib.sha256(repr(identity).encode()).hexdigest()
+        scope = f' data-store="{tag}"'
     path = FRAME.format(key=doc["manifest"]["id"], tag=binding(sid, doc, "frame"))
     proof = binding(sid, doc, "socket")
     ws = origin.replace("http", "ws", 1)
@@ -51,7 +65,7 @@ def shell(sid, doc, origin, report=False):
         f"frame-src {origin}{path}; connect-src {ws} {origin}/dashboard/"
     )
     response = web.Response(
-        text=HOST % (path, proof, REPORT if report else "", script),
+        text=HOST % (path, proof, scope, REPORT if report else "", script),
         content_type="text/html",
         headers={"Content-Security-Policy": csp},
     )

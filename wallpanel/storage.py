@@ -78,6 +78,7 @@ def validate(manifest, files):
             type(manifest.get(k, 800)) is int and 100 <= manifest.get(k, 800) <= 8192
         )
     require(manifest["access"] in ("admins", "all", "selected"))
+    require(type(manifest.get("display_memory", False)) is bool)
     press = manifest.get("longpress", {})
     require(
         isinstance(press, dict)

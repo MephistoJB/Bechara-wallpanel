@@ -135,3 +135,17 @@ Voraussetzungen sind ein veröffentlichtes Dashboard mit HTTPS, eine explizite [
 - `Wallpanel.onAlarm(fn)` liefert für jede freigegebene Entität Nachrichten mit `t: "alarm"`, `id` (Alias), `state`, `modes`, `format`, `required` und `blockers`. Das Ergebnis der Registrierung ist eine Funktion zum Abmelden. Nur die gemeldeten Modi bei passendem Zustand und aktiver Verbindung anzeigen. Bei Trennung alte Freigaben verwerfen. Ein leerer Modusvorrat bedeutet nur Anzeige.
 - `Wallpanel.alarm(alias, mode)` fordert nach bewusster Auswahl einen Dialog der Host-Seite an und liefert die Sequenznummer oder `false`. Der Dialog zeigt Anlage und Aktion. Niemals selbst einen Code abfragen. Die Eingabe erfolgt ausschließlich im Host, auch für `disarmed`. Bei Navigation mit `Wallpanel.cancelAlarm(alias, seq)` einen offenen Dialog verwerfen. Bereits an HA gesendete Aufträge können dadurch nicht zurückgenommen werden.
 - Derselbe Listener erhält `t: "alarm_result"`, `id`, `seq` und `error` mit `null`, `cancelled`, `blocked`, `denied`, `timeout` oder `failed`. Ergebnisse anhand von Alias und Sequenz zuordnen. Als Anzeige ausschließlich die tatsächliche Meldung von `Wallpanel.subscribe(alias, fn)` verwenden. Bei Fehlern nicht automatisch wiederholen.
+
+### Lokaler Anzeigestand ab 2.10.0
+
+Mit `"display_memory": true` im Manifest kann ein veröffentlichtes Dashboard einen kleinen numerischen Anzeigestand über Seitenneuladungen hinweg behalten. Das gilt pro Browserprofil, Benutzer, Berechtigungsstufe, Dashboard-Generation und Veröffentlichung. Eine neue Veröffentlichung beginnt leer. Der vertrauenswürdige Host speichert höchstens 128 Zeilen mit je zwölf nichtnegativen, sicheren Ganzzahlen. Kein Zugriff des Dashboards auf Cookies oder Web Storage. Keine Geheimnisse, Meldungstexte, Berechtigungen oder auszuführenden Befehle hinterlegen. Der Anzeigestand ist kein Nachweis für eine Freigabe. Bei deaktiviertem Speicher oder im privaten Browser kann er fehlen.
+
+Die Anzeige übergibt einmalig einen eigenen MessageChannel an die vorhandene Host-Seite. Der Host akzeptiert nur den eingerichteten, opaken Hauptframe und dessen freigegebenen Pfad. Der erste Empfang liefert den Bestand oder ein leeres Array. Ein leeres Array zum Host löscht den Eintrag. Neue Werte nur bei Änderungen senden. Die Vorschau hat keinen solchen Speicher.
+
+```js
+var memory = new MessageChannel();
+memory.port1.onmessage = function (e) { restoreDisplay(e.data); };
+parent.postMessage('display:' + location.pathname, location.origin, [memory.port2]);
+// Nach dem Wiederherstellen bei einer Benutzeraktion
+memory.port1.postMessage([[1, 0, Date.now()]]);
+```

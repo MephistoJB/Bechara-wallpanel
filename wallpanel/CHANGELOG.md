@@ -1,3 +1,10 @@
+# 2.10.0
+
+- Zahlen und Auswahllisten über einzeln freigegebene Aktionen bedienen. Grenzen und Optionen werden sowohl im Manifest als auch im aktuellen HA-Zustand geprüft.
+- Persistente HA-Mitteilungen über die bestehende Benutzerverbindung empfangen. Das Entfernen einer bestimmten Meldung ist separat freizugeben und wirkt in Home Assistant. Es gibt keine Sammelaktion.
+- Optionaler lokaler Speicher für numerischen Anzeigestand je Gerät, Benutzer und Veröffentlichung. Neue Aufbereitung für den Zeitpunkt des letzten Zustandswechsels. Bis zu 384 Entitätszuordnungen.
+- Bestehende Dashboards benötigen keine Umstellung. Vor dem Update die App sichern.
+
 # 2.9.0
 
 - Zwei neue Direktabos für Wetterentitäten liefern bis zu sieben Tage und die nächsten 23 Stunden. Unter **Entitäten & Aktionen → Aufbereitung** die benötigte Auswahl aktivieren.

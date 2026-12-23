@@ -457,7 +457,14 @@ class Server:
             return todos.form(sid, key, doc, request.query)
         if not path:
             self.grants[binding(sid, doc, "frame")] = sid, time.monotonic() + 90
-            return shell(sid, doc, origin, report=request.query.get("report") == "1")
+            return shell(
+                sid,
+                doc,
+                origin,
+                report=request.query.get("report") == "1",
+                user=s["user"],
+                control=control,
+            )
         if path not in ("ws", "check"):
             raise web.HTTPNotFound()
         m = doc["manifest"]

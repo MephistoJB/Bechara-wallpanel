@@ -204,3 +204,35 @@ test('alarm permissions replay to late listeners only while online, never replay
   ws.frame(grant);
   assert.deepEqual(seen,['alarm','alarm_result','alarm','alarm']);
 });
+
+test('trusted host forwards short strings only as select options',()=>{
+  const events={}, submitted=[], port={postMessage(){}};
+  const frame={contentWindow:{},sandbox:'',getAttribute:k=>k};
+  const win={MessageChannel:{},addEventListener:(k,fn)=>{events[k]=fn;}};
+  win.top=win;
+  let socket;
+  class WebSocket {
+    constructor(){socket=this;this.readyState=1;}
+    send(s){submitted.push(JSON.parse(s));}
+  }
+  vm.runInNewContext(fs.readFileSync('wallpanel/host.js','utf8'),{
+    document:{getElementById:id=>id==='panel'?frame:{}}, window:win, WebSocket,
+    location:{protocol:'https:',host:'local',pathname:'/'},clearTimeout
+  });
+  events.message({source:frame.contentWindow,origin:'null',ports:[port],data:'data-frame'});
+  socket.onmessage({data:'{"t":"init"}'});
+  function send(p){port.onmessage({data:JSON.stringify({t:'action',id:'mode',p})});}
+  send({option:'auto'});
+  send({value:2});
+  send({value:'2'});
+  send({option:2});
+  send({option:'x'.repeat(129)});
+  send({option:['auto']});
+  assert.deepEqual(submitted.map(m=>m.p),[{option:'auto'},{value:2}]);
+  const dismiss = item => port.onmessage({data:JSON.stringify({t:'dismiss',id:'inbox',item,extra:'ignored'})});
+  dismiss('all');
+  dismiss('b'.repeat(32));
+  dismiss(['d'.repeat(32)]);
+  assert.equal(submitted.length,3);
+  assert.deepEqual(submitted[2],{t:'dismiss',id:'inbox',item:'b'.repeat(32)});
+});
