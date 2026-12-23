@@ -10,6 +10,12 @@ Die Administration unter **Weboberfläche öffnen** ist über Ingress für aktiv
 4. Im Editor unter **Entitäten & Aktionen** die Beispiel-IDs ersetzen und unter **Zugriffsberechtigungen** Benutzer und gewünschte Rollen wählen. **Speichern** übernimmt Rechte sofort. **Veröffentlichen** schaltet die Dateien frei. Bei einem deaktivierten Dashboard zusätzlich **Aktivieren** wählen.
 5. Mit **URL kopieren** den Link, etwa `http://homeassistant:9128/dashboard/fire/`, öffnen und über HA anmelden. In **Diagnose** Verbindung und Sitzungen prüfen. Beim Gerätewechsel die Sitzung widerrufen. Standardlaufzeit 90 Tage, konfigurierbar über `session_days`.
 
+## Dokumentation je Dashboard
+
+Ab 2.2.0 unter **Dashboards → Bearbeiten → Dokumentation** pro Thema einen Eintrag anlegen. Ein Dashboard zuerst speichern. Unter **Dashboard-Bezüge** stehen die gespeicherten Aliase, Entitäten und Aktionen. Ein Alias als Schlagwort macht den Eintrag auch über die zugehörige Entitäts-ID auffindbar. Codex kann Einträge im Rahmen einer Wartung über Ingress pflegen. Die App führt keine KI im Hintergrund aus.
+
+Nur Administratoren sehen die Einträge. Keine Geheimnisse eintragen. Das Speichern eines Eintrags ändert weder den Entwurf noch die laufende Anzeige. Die App-Sicherung enthält die Dokumentation, ein Dashboard-ZIP lässt sie aus. Beim Löschen des Dashboards wird seine Dokumentation gelöscht. Vor dem Update auf das neue Datenbankschema 3 eine App-Sicherung erstellen.
+
 ## Wechsel von 1.x
 
 Vor dem Update die App sichern und alte Dashboard-Tabs schließen. Die erste bisherige Adresse wird automatisch zur Basis. Weitere frühere Adressen bleiben für ihre ursprüngliche ID bis zum nächsten Speichern der Basis-URL erhalten. Das Optionsfeld `dashboards` dient nur der einmaligen Übernahme. Neue Anzeigen werden direkt in der Verwaltung angelegt. Nach dem Update die normalen Dashboard-Links neu öffnen. Interne Frame-Adressen sind vertraulich und ungeeignet als Lesezeichen.

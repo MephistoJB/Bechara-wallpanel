@@ -4,6 +4,8 @@ Home-Assistant-App für individuell geschriebene HTML-Dashboards. Die Administra
 
 Ab Version 2.1.0 unterstützen alle veröffentlichten Dashboards [externe HTTPS-Seiten per Iframe](docs/client.md#externe-https-seiten). Vor dem Update bestehende Einbettungen prüfen, denn bisher blockierte Seiten können beim nächsten Laden Verbindungen aufbauen. Die [Sandbox und Zielserverregeln](docs/security.md#externe-https-seiten) gelten weiterhin. Der [Startvergleich](docs/iframe-performance.md) misst den Betrieb bei geschlossener Netzwerkkachel.
 
+Ab 2.2.0 hat jedes Dashboard einen eigenen Reiter [Dokumentation](docs/dashboard-documentation.md). Dort finden Administratoren und Codex Hinweise zu Integrationen, Abhängigkeiten und geprüften Lösungen. Vor dem Update wegen des neuen SQLite-Schemas die App sichern.
+
 ## Installation unter Home Assistant OS
 
 Vorausgesetzt sind Supervisor, eine unterstützte Core-Version mit PKCE, Ingress-Benutzer-ID und gefiltertem `subscribe_entities` sowie amd64 oder aarch64. Getesteter Versionsstand und Grenzen stehen im [Prüfbericht](docs/review.md).

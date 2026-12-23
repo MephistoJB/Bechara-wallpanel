@@ -1,5 +1,11 @@
 # Betrieb, Import und Wiederherstellung
 
+## Update auf 2.2.0
+
+Vor dem Wechsel eine HA-Sicherung einschließlich Wallpanel erstellen. Beim Start legt die App im selben SQLite-Datenbereich eine separate Tabelle für [Dokumentation pro Dashboard](dashboard-documentation.md) an und hebt die Schemaversion auf 3. Prüfe anschließend bei jeder Anzeige den Reiter **Dokumentation** sowie ihre gespeicherten Bezüge. Frühere App-Versionen benötigen bei einer Rückkehr die Sicherung aus der Zeit vor dem Update.
+
+Dashboard-ZIPs enthalten keine Einträge. Ein Import auf dieselbe ID behält deren vorhandene Dokumentation bei. Löschen entfernt die zugehörigen Einträge. Duplikate beginnen ohne Dokumentation.
+
 ## Speicherung und Backup
 
 Die App legt bei der ersten Ausführung /data/wallpanel.sqlite3 mit dem Referenz-Dashboard an. In einer gemeinsamen Transaktion werden Dokumente und deren vorherige Stände gespeichert. Eine Revisionsnummer verhindert das unbemerkte Überschreiben eines neueren Dashboard-Entwurfs. Für gemeinsame Dateien gilt der zuletzt gespeicherte Bestand. Daher nur eine Verwaltung gleichzeitig an gemeinsamen Dateien arbeiten lassen. Pro ID und für den gemeinsamen Ordner bleiben maximal 20 Vorgänger erhalten.
@@ -58,7 +64,7 @@ Prüfe nach dem Start die aktiven URLs, öffne sie in neuen Tabs und vergleiche 
 
 Eine Änderung am HTML-Dashboard benötigt keinen App-Neubau. Der Dateistand wird beim Veröffentlichen als separates Live-Dokument gespeichert. Verbundene Referenzclients zeigen bei geänderten Dateien die Option zum Laden der neuen Version. Durch die URL des Dashboards wird jeweils der aktuelle Stand geholt. Nach regulären Statusmeldungen findet kein Neuladen statt.
 
-Für ein App-Update die Versionsnummer in `wallpanel/config.yaml` erhöhen und `wallpanel/CHANGELOG.md` ergänzen. Nach dem freigegebenen Push auf `main` den Store neu laden und die angebotene Version prüfen. Vor der Aktualisierung die GitHub-App sichern. Das Update über Home Assistant installieren. Status, Watchdog, Anmeldung, Referenzdaten und Diagnose prüfen. Vor dem Start werden Schemaänderungen anhand von SQLite user_version ausgeführt. Version 2 ergänzt den Index der Versionshistorie. Eine unbekannte neuere Datenbank wird abgelehnt. Zum Zurückrollen den zugehörigen Quellstand und die dazu passende Sicherung gemeinsam wiederherstellen.
+Für ein App-Update die Versionsnummer in `wallpanel/config.yaml` erhöhen und `wallpanel/CHANGELOG.md` ergänzen. Nach dem freigegebenen Push auf `main` den Store neu laden und die angebotene Version prüfen. Vor der Aktualisierung die GitHub-App sichern. Das Update über Home Assistant installieren. Status, Watchdog, Anmeldung, Referenzdaten und Diagnose prüfen. Vor dem Start werden Schemaänderungen anhand von SQLite user_version ausgeführt. Version 2 ergänzt den Index der Versionshistorie. Version 3 legt die Dokumentation je Dashboard an. Eine unbekannte neuere Datenbank wird abgelehnt. Zum Zurückrollen den zugehörigen Quellstand und die dazu passende Sicherung gemeinsam wiederherstellen.
 
 ## Fehler eingrenzen
 

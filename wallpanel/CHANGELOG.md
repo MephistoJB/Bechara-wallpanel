@@ -1,3 +1,9 @@
+# 2.2.0
+
+- Eigener Reiter **Dokumentation** in jedem Dashboard. Einträge mit Schlagwörtern, Status und Prüfhinweisen suchen, pflegen und kopieren. Die App zeigt dazu automatisch die gespeicherten Zuordnungen von Alias, Entität und Aktionen.
+- Eigene Ingress-API für die Pflege durch Codex. Eintragsrevisionen verhindern das Überschreiben paralleler Änderungen. Änderungen der Dokumentation lassen Entwürfe, Veröffentlichungen und Sitzungen unberührt.
+- Vor dem Update die App sichern. Das neue SQLite-Schema 3 wird automatisch eingerichtet. Für eine Rückkehr zu 2.1.0 ist die vorherige Sicherung erforderlich. Dashboard-ZIPs enthalten keine Dokumentation.
+
 # 2.1.0
 
 - Alle veröffentlichten Dashboards können HTTPS-Seiten direkt per HTML-Iframe laden. Keine zusätzliche Konfiguration. Der Host und die Clientbibliothek bleiben unverändert.

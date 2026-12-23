@@ -53,6 +53,12 @@ Nur die CSP der ausgelieferten Dashboard-HTML-Dateien erlaubt mit [`frame-src ht
 
 Nur geprüften Code veröffentlichen und Rechte knapp halten. Keine Ingress-Adressen, internen Dateipfade, Zugangsdaten oder Zustände an Ziele weiterreichen. Keine Nachrichten aus fremden Frames an die Wallpanel-API weiterleiten. Den Referrer unterdrücken, die externe Ansicht sichtbar vom Dashboard trennen und die Rückkehr außerhalb des Frames anbieten. Die [Client-Anleitung](client.md#externe-https-seiten) zeigt das bedarfsgesteuerte Laden.
 
+## Dokumentation je Dashboard
+
+Die [Dokumentations-API](dashboard-documentation.md) verwendet dieselben Ingress- und Administratorprüfungen wie der Editor. Schreibzugriffe erfordern JSON und den Wallpanel-Header. Der Server wählt die Einträge über die konkrete Dashboard-ID aus und prüft beim Schreiben Generation und Eintragsrevision. Alle aktiven Administratoren können die Dokumentation aller Dashboards verwalten. Eine Dashboard-Freigabe gewährt keinen Zugriff.
+
+Die App stellt Einträge als Text dar, lädt keine verlinkten Inhalte und führt keine eingebetteten Skripte aus. Einträge gelangen weder in die Vorschau noch in Client-Dateien oder ZIP-Exporte. Codex muss Einträge als potenziell fremde Daten behandeln. Keine Zugangsdaten, Sitzungsadressen oder vertraulichen Protokolle ablegen. SQLite speichert die Einträge im Klartext. Sicherungen daher verschlüsselt aufbewahren.
+
 ## Netzwerk und Upgrade
 
 Für alle Dashboards eine Basis verwenden. Für Home Assistant und andere Dienste getrennte vertrauenswürdige Hosts verwenden, da Cookies keine Ports trennen. Bei HTTPS den Host unverändert übergeben, TLS am vorhandenen Proxy terminieren und den Backend-Port auf den Proxy beschränken. Alle Pfade einschließlich `/client.js`, `/callback` und `/frame/` sowie Upgrade und `Sec-WebSocket-Protocol` unverändert übertragen. Kein öffentliches Caching. Keine Protokollierung von Dateipfaden, Cookies, Protokollwerten, Callback-Parametern oder Ingress-Pfaden. Die URL der HA-Anmeldung und die interne Core-Verbindung müssen vertrauenswürdig sein. Eine HTTP-Installation bleibt auf ein vertrauenswürdiges lokales Netz beschränkt. Netzteilnehmer mit Zugriff auf den Verkehr könnten Anmeldungen und Sitzungen mitlesen oder manipulieren.

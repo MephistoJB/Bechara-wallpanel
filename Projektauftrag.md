@@ -194,6 +194,12 @@ Eine grafische Auswahl von Entitäten und die Möglichkeit, geeignete HTML- oder
 
 Das Import- und Exportformat muss dokumentiert sein.
 
+5.5 Dokumentation je Dashboard
+
+Ergänze im Editor jedes Dashboards einen eigenen Reiter für durchsuchbare Wartungshinweise. Ordne Einträge mit stabiler ID, Status und Schlagwörtern ausschließlich ihrem Dashboard zu. Zeige die gespeicherten Aliase, Entitäts- und Aktions-IDs automatisch als Bezüge. Ermögliche Codex die gezielte Suche und konfliktgeschützte Pflege über die bestehende Ingress-Administration.
+
+Speichere Einträge getrennt von Quelltexten und Veröffentlichungen in der App-Sicherung. Keine Auslieferung an Anzeige, Vorschau oder Dashboard-ZIP. Keine zusätzlichen Prozesse, Abfragen oder Ressourcen für Tablet-Clients.
+
 6. Authentifizierung über Home Assistant
 
 Home Assistant bleibt die zentrale Instanz für die Benutzerverwaltung und Authentifizierung.

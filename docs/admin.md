@@ -20,6 +20,10 @@ Beim Upgrade dient die erste bisherige Adresse als gemeinsame Basis. Weitere fr�
 6. **Speichern** aktualisiert den Dateientwurf. Berechtigungen, Entitäten und Aktionen gelten bereits beim Speichern für den laufenden Betrieb. Prüfe vor Freigaben, welche veröffentlichte Version damit arbeiten kann. **Veröffentlichen** schaltet die Dateien frei. Eine deaktivierte Anzeige bleibt bis zur Aktivierung gesperrt. Nutze dafür **Aktivieren** in der Übersicht oder **Dashboard aktivieren** in den Einstellungen.
 7. Sobald das Dashboard veröffentlicht und aktiv ist und die Basis-URL feststeht, erscheint **URL kopieren** in der Übersicht und im Editor. Der Link führt zur zuletzt veröffentlichten Fassung. Wenn der Browser den Zugriff auf die Zwischenablage verweigert, kannst du die vollständige URL aus dem Dialog kopieren.
 
+## Dokumentation im Dashboard-Editor
+
+Unter **Bearbeiten → Dokumentation** kannst du Probleme und Lösungen pro Dashboard erfassen. Der Reiter zeigt automatisch die gespeicherten Entitäten, Aliase und Aktionen an. Einträge haben eine eigene Speicherfunktion und sind auch bei unveröffentlichten oder deaktivierten Dashboards verfügbar. Die [Anleitung zur Dokumentation](dashboard-documentation.md) beschreibt Suche, Codex-Zugriff, Konflikte und Sicherung.
+
 ## Vorschau und Sicherheit
 
 [Externe HTTPS-Frames](client.md#externe-https-seiten) bleiben in der Ingress-Vorschau blockiert. Vor dem Veröffentlichen Ziele, Datenweitergabe und die Bedienung bei blockierter Einbettung separat prüfen.
