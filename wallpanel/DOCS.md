@@ -35,7 +35,11 @@ Vor dem Wechsel auf Datenbankschema 4 eine App-Sicherung erstellen. Sie enthält
 Unter **Entitäten & Aktionen** die gewünschte Quelle hinzufügen, einen eigenen Alias vergeben und unter **Aufbereitung** das passende Direktabo wählen. Nur **Lesen** aktivieren und Attribute leer lassen. Im Dashboard wie gewohnt mit `Wallpanel.subscribe(alias, callback)` empfangen. Das erste Ergebnis und ein nicht verfügbares Abo können `null` sein.
 
 - **Direktabo · 3 Folgetage** für `weather.*` liefert `day1` bis `day3`. Jedes Feld enthält Wochentag und Datum, HA-Zustand, Höchst- und Tiefsttemperatur, getrennt durch `|`. Die Werte sind ganze Grad in der Einheit der Wetterentität. Für das aktuelle Wetter dieselbe Entität mit eigenem Alias und normalen Attributen hinzufügen.
+- **Direktabo · Bis zu 7 Tage** ab 2.9.0 liefert in `forecast` die verfügbaren Tageswerte ab heute. Maßgeblich ist die Zeitzone des Dashboards. Die Dreitagesansicht und die Tagesdetails teilen sich ein einziges Tagesabo.
+- **Direktabo · Bis zu 23 kommende Stunden** ab 2.9.0 liefert in `forecast` die verfügbaren Stunden nach dem aktuellen Zeitpunkt. Die aktuelle Messung kommt weiter über den normalen Zustand der Wetterentität.
 - **Direktabo · Offene Aufgaben** für `todo.*` liefert in `items` bis zu zehn offene Aufgabentitel der Liste. Nur Listen auswählen, deren Titel für alle vorgesehenen Benutzer sichtbar sein sollen. Texte mit `textContent` ausgeben.
+
+Für die Wetterdetails enthält jeder Eintrag in `forecast` einen UTC-Zeitpunkt `datetime` und die von Home Assistant gelieferten Wetterfelder. Die Einheiten über den Alias des aktuellen Zustands mitlesen. `precipitation_probability` ist die Wahrscheinlichkeit in Prozent, `precipitation` die Menge in der Einheit `precipitation_unit`. Felder können fehlen. Der Wert 0 bleibt erhalten.
 
 Die Quelle muss das Abo in Home Assistant unterstützen. Die App verwendet die vorhandene Benutzerverbindung. Für ein weiteres Dashboard müssen die Quellen dort separat freigegeben werden.
 

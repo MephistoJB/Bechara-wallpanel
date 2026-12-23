@@ -169,6 +169,8 @@ async def test_direct_subscriptions_editor(site):
         modes = page.get_by_label("Aufbereitung")
         for entity, mode, other in (
             ("weather.forecast_home", "forecast", "todo"),
+            ("weather.forecast_home", "forecast_daily", "todo"),
+            ("weather.forecast_home", "forecast_hourly", "todo"),
             ("todo.shopping", "todo", "forecast"),
         ):
             await query.fill(entity)
@@ -184,5 +186,9 @@ async def test_direct_subscriptions_editor(site):
         await page.get_by_text("Bearbeiten", exact=True).click()
         await page.get_by_role("button", name="Entitäten & Aktionen").click()
         await expect(modes.first).to_have_value("todo")
-        await expect(modes.nth(1)).to_have_value("forecast")
+        for i, mode in enumerate(("forecast_hourly", "forecast_daily", "forecast"), 1):
+            await expect(modes.first.locator(f'option[value="{mode}"]')).to_have_count(
+                0
+            )
+            await expect(modes.nth(i)).to_have_value(mode)
         await browser.close()

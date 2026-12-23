@@ -10,7 +10,7 @@ import time
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 from aiohttp import ClientError, WSMsgType, web
@@ -524,6 +524,80 @@ def project_forecast(items, today, zone):
     return {"state": f"{today.day}. {MONTHS[today.month - 1]}", **days}
 
 
+FORECAST_NUMBERS = (
+    "temperature",
+    "templow",
+    "apparent_temperature",
+    "wind_speed",
+    "wind_gust_speed",
+    "wind_bearing",
+    "humidity",
+    "pressure",
+    "precipitation",
+    "precipitation_probability",
+)
+
+
+def forecast_rows(event, kind):
+    """Keep only HA weather fields and unambiguous instants, ordered in UTC."""
+    if not isinstance(event, dict) or event.get("type") != kind:
+        return []
+    items = event.get("forecast")
+    if not isinstance(items, list):
+        return []
+    rows = {}
+    for item in items[: 48 if kind == "hourly" else 16]:
+        stamp = item.get("datetime") if isinstance(item, dict) else None
+        if not isinstance(stamp, str) or len(stamp) > 40:
+            continue
+        try:
+            instant = datetime.fromisoformat(stamp)
+            if not instant.tzinfo:
+                continue
+            instant = instant.astimezone(UTC)
+        except (ValueError, OverflowError):
+            continue
+        if instant in rows:
+            continue
+        row = {k: item[k] for k in FORECAST_NUMBERS if numeric(item.get(k))}
+        condition = item.get("condition")
+        if isinstance(condition, str) and condition in WEATHER:
+            row["condition"] = condition
+        bearing = item.get("wind_bearing")
+        if isinstance(bearing, str) and re.fullmatch(
+            r"N|NNE|NE|ENE|E|ESE|SE|SSE|S|SSW|SW|WSW|W|WNW|NW|NNW",
+            bearing,
+            re.IGNORECASE | re.ASCII,
+        ):
+            row["wind_bearing"] = bearing.upper()
+        if row:
+            row["datetime"] = instant.isoformat().replace("+00:00", "Z")
+            rows[instant] = row
+    return sorted(rows.items())
+
+
+def forecast_days(items, now):
+    today = now.date()
+    days = {}
+    for instant, row in items:
+        try:
+            day = instant.astimezone(now.tzinfo).date()
+        except OverflowError:
+            continue
+        if day >= today:
+            days.setdefault(day, row)
+            if len(days) == 7:
+                break
+    return {"forecast": list(days.values())} if days else None
+
+
+def forecast_hours(items, now):
+    # Compare in UTC so both occurrences of a repeated local hour survive.
+    cutoff = now.astimezone(UTC)
+    hours = [row for instant, row in items if instant > cutoff][:23]
+    return {"forecast": hours} if hours else None
+
+
 def open_tasks(event):
     """Discard identifiers, descriptions, URLs and closed items at the boundary."""
     if not isinstance(event, dict) or not isinstance(event.get("items"), list):
@@ -545,51 +619,77 @@ class Feed:
     domain: str
     command: dict
     decode: Callable
-    # Only date-dependent projections retain decoded input for local rollover.
+    # Only time-dependent projections retain decoded input for local rollover.
     calendar: Callable | None = None
+    shared_with: str | None = None
 
 
 # A transform selects a fixed read-only command and a bounded result schema.
 # Neither a client nor an imported manifest can pass commands or arbitrary options.
+DAILY_FORECAST = {"type": "weather/subscribe_forecast", "forecast_type": "daily"}
+WEATHER_FEATURES = {"forecast": 1, "forecast_hourly": 2}
 FEEDS = {
     "forecast": Feed(
         "weather",
-        {"type": "weather/subscribe_forecast", "forecast_type": "daily"},
+        DAILY_FORECAST,
         daily_items,
-        project_forecast,
+        lambda items, now: project_forecast(items, now.date(), now.tzinfo),
+    ),
+    "forecast_daily": Feed(
+        "weather",
+        DAILY_FORECAST,
+        lambda event: forecast_rows(event, "daily"),
+        forecast_days,
+        shared_with="forecast",
+    ),
+    "forecast_hourly": Feed(
+        "weather",
+        {"type": "weather/subscribe_forecast", "forecast_type": "hourly"},
+        lambda event: forecast_rows(event, "hourly"),
+        forecast_hours,
     ),
     "todo": Feed("todo", {"type": "todo/item/subscribe"}, open_tasks),
 }
 
 
 class Subscriptions:
-    """One HA connection, one subscription per (transform, authorized entity)."""
+    """One HA subscription per fixed command and authorized entity."""
 
     def __init__(self, rows, zone):
-        self.sources = {
-            (r["transform"], r["entity"]) for r in rows if r.get("transform") in FEEDS
-        }
+        self.sources = {}
+        for row in rows:
+            mode = row.get("transform")
+            if mode in FEEDS:
+                source = FEEDS[mode].shared_with or mode
+                entity = row["entity"]
+                self.sources.setdefault((source, entity), set()).add((mode, entity))
         self.zone = zone
-        self.today = datetime.now(zone).date()
+        self.now = datetime.now(zone)
+        self.hourly = any(k == "forecast_hourly" for k, _ in self.sources)
         self.active = {}
         self.denied = set()
         self.calendar = {}
         self.values = {}
 
     def forget(self, serial):
-        key = self.active.pop(serial)
-        self.values.pop(key, None)
-        self.calendar.pop(key, None)
-        return key
+        source = self.active.pop(serial)
+        for key in self.sources[source]:
+            self.values.pop(key, None)
+            self.calendar.pop(key, None)
+        return source
 
     async def sync(self, stream, ha):
         # Wait for the state supplied by subscribe_entities in this user's session.
-        eligible = {
-            key
-            for key in self.sources
-            if stream.states.get(key[1], {}).get("s")
-            not in (None, "unknown", "unavailable")
-        }
+        eligible = set()
+        for mode, entity in self.sources:
+            item = stream.states.get(entity, {})
+            if item.get("s") in (None, "unknown", "unavailable"):
+                continue
+            required = WEATHER_FEATURES.get(mode)
+            features = item.get("a", {}).get("supported_features")
+            if required and type(features) is int and not features & required:
+                continue
+            eligible.add((mode, entity))
         self.denied.intersection_update(eligible)
         for serial, key in list(self.active.items()):
             if key not in eligible:
@@ -617,25 +717,34 @@ class Subscriptions:
             return True
         if reply["type"] != "event":
             return False
-        key = self.active[serial]
-        feed = FEEDS[key[0]]
-        data = feed.decode(reply.get("event"))
-        if feed.calendar:
-            self.calendar[key] = data
-            data = feed.calendar(data, self.today, self.zone)
-        self.values[key] = data
+        for key in self.sources[self.active[serial]]:
+            feed = FEEDS[key[0]]
+            data = feed.decode(reply.get("event"))
+            if feed.calendar:
+                self.calendar[key] = data
+                data = feed.calendar(data, datetime.now(self.zone))
+            self.values[key] = data
         return True
 
     def rollover(self):
         if not self.calendar:
             return False
-        today = datetime.now(self.zone).date()
-        if today == self.today:
+        now = datetime.now(self.zone)
+        day_changed = self.now.date() != now.date()
+        if not day_changed and (
+            not self.hourly
+            or int(now.timestamp() / 60) == int(self.now.timestamp() / 60)
+        ):
             return False
-        self.today = today
+        self.now = now
+        changed = False
         for key, data in self.calendar.items():
-            self.values[key] = FEEDS[key[0]].calendar(data, today, self.zone)
-        return True
+            if day_changed or key[0] == "forecast_hourly":
+                value = FEEDS[key[0]].calendar(data, now)
+                if self.values[key] != value:
+                    self.values[key] = value
+                    changed = True
+        return changed
 
 
 def patch(states, event, entities):

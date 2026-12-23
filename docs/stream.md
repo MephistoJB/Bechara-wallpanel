@@ -46,10 +46,12 @@ Entitäts-IDs gegen die tatsächlichen IDs austauschen. Aliase und Aktions-IDs s
 | `calendar` | Objekt mit aktuellem Kalenderzustand und den gewählten Terminattributen, etwa `message`, `start_time`, `end_time` |
 | `media` | Objekt mit Wiedergabestatus und gewählten Metadaten, siehe Beispiel |
 | `forecast` | Die drei folgenden lokalen Kalendertage einer lesbaren Wetterentität über das Tagesabo von Home Assistant |
+| `forecast_daily` | Bis zu sieben verfügbare lokale Tage ab heute mit einzelnen Wetterfeldern |
+| `forecast_hourly` | Bis zu 23 künftige Stundenwerte mit einzelnen Wetterfeldern |
 | `todo` | Bis zu zehn offene Aufgabentitel einer freigegebenen To-do-Liste |
 | `history` | Bis zu 32 numerische Sensorwerte. Nach der ersten lesbaren Meldung einmaliger Abruf über die [Verlaufs-API](https://contributors.home-assistant.io/core/internals/rest-api/) pro Verbindung, danach Fortschreibung aus Ereignissen. Ohne Recorder-Daten beginnt die Reihe beim aktuellen Wert |
 
-Fehlende, unbekannte oder nicht verfügbare Zustände ergeben `null`. Sobald Attribute ausgewählt sind, entsteht ein Objekt mit `state` und den angeforderten Attributen. Gewählte HA-Attribute liefern nur skalare Werte. Direktabos und Sonos-Gruppen besitzen eigene, fest begrenzte Ausgabeformate. Verschachtelte Werte und Zeichenketten über 2048 Zeichen ergeben `null`. `forecast`, `todo`, `history` und die interne Uhr erlauben keine Attribute. Keine vertraulichen Sensoren oder Attribute freigeben. Namen wie `access_token` und `entity_picture` sind gesperrt.
+Fehlende, unbekannte oder nicht verfügbare Zustände ergeben `null`. Sobald Attribute ausgewählt sind, entsteht ein Objekt mit `state` und den angeforderten Attributen. Gewählte HA-Attribute liefern nur skalare Werte. Direktabos und Sonos-Gruppen besitzen eigene, fest begrenzte Ausgabeformate. Verschachtelte Werte und Zeichenketten über 2048 Zeichen ergeben `null`. Direktabos, `history` und die interne Uhr erlauben keine Attribute. Keine vertraulichen Sensoren oder Attribute freigeben. Namen wie `access_token` und `entity_picture` sind gesperrt.
 
 Für Sonos gibt `cover_version` eine Kennung statt der Bild-URL aus Home Assistant zurück. Nur bei neuer Kennung das relative Ziel `cover/music?v=<Kennung>` laden, hier für den Alias `music`. Bei `null` das Bild ausblenden. Der Server prüft auch vor einem Cache-Treffer die Leseberechtigung über `/api/states/{entity_id}`. Er lädt ausschließlich vom festen HA-Medienproxy, folgt keinen Weiterleitungen und skaliert JPEG, PNG oder WebP auf höchstens 320 × 320 Pixel. Grenzen sind 5 MB Eingabe, 12 Megapixel und 32 verkleinerte JPEGs im Prozesscache.
 
@@ -69,7 +71,7 @@ Im Manifest steht der Dienst ohne Domain. Für jede parametrisierte Aktion legt 
 
 ### Direktabos ab Version 2.4.0
 
-Beliebige Dashboards können neben Zustandsattributen auch strukturierte Daten einer ausdrücklich lesbaren Entität abonnieren. Jede Auswahl unter **Aufbereitung** ist an eine Domain gebunden. Der Server verwaltet je Benutzerverbindung ein Abo pro Kombination aus Aufbereitung und Entität. Mehrere Aliase teilen sich dieses Abo. Das Dashboard erhält die Daten mit dem gewohnten `Wallpanel.subscribe`. Die Registrierung, Abmeldung und erneute Anmeldung bei Verbindungswechseln liegen im Backend. Ein verweigertes Abo bleibt bis zur erneuten Verfügbarkeit der Quelle oder einem Verbindungswechsel gesperrt. Verspätete Nachrichten eines alten Abos werden verworfen.
+Beliebige Dashboards können neben Zustandsattributen auch strukturierte Daten einer ausdrücklich lesbaren Entität abonnieren. Jede Auswahl unter **Aufbereitung** ist an eine Domain gebunden. Der Server verwaltet je Benutzerverbindung ein Abo pro Kombination aus festem Lesebefehl und Entität. Mehrere Aliase teilen sich dieses Abo. Das Dashboard erhält die Daten mit dem gewohnten `Wallpanel.subscribe`. Die Registrierung, Abmeldung und erneute Anmeldung bei Verbindungswechseln liegen im Backend. Ein verweigertes Abo bleibt bis zur erneuten Verfügbarkeit der Quelle oder einem Verbindungswechsel gesperrt. Verspätete Nachrichten eines alten Abos werden verworfen.
 
 Neue Quellen werden serverseitig in `FEEDS` mit Domain, festem Lesebefehl und einem Decoder für ein begrenztes Ergebnis eingetragen. Zeitabhängige Quellen können zusätzlich eine Funktion für den lokalen Datumswechsel definieren. Im Editor die Auswahl für die jeweilige Domain ergänzen. Weder ein importiertes Manifest noch ein Dashboard darf HA-Befehle, Optionen oder Ziel-IDs zur Laufzeit vorgeben.
 
@@ -82,6 +84,24 @@ Neue Quellen werden serverseitig in `FEEDS` mit Domain, festem Lesebefehl und ei
 `{"alias":"forecast","entity":"weather.home","transform":"forecast","read":true}` erfordert eine lesbare Wetterentität ohne Attribute und Steuerung. Die tatsächliche Entitäts-ID aus dem eigenen System wählen. Dieselbe Entität darf unter einem weiteren Alias das aktuelle Wetter liefern. Je Benutzerverbindung und Quelle läuft erst nach einer lesbaren Zustandsmeldung höchstens ein [HA-Tagesabo](https://github.com/home-assistant/core/blob/dev/homeassistant/components/weather/websocket_api.py) mit `weather/subscribe_forecast`. Verbindungsende beendet alle Abos. Bei Entzug des Zugriffs oder Ausfall verwirft der Server die Daten und meldet das Abo ab. Ein abgelehnter Abruf führt zu keiner Wiederholung bei jeder Zustandsmeldung.
 
 Der erste Snapshot enthält `null`. Ein Beispiel für eine anschließende Meldung ist `{"state":"23. Dezember","day1":"Do 24.|cloudy|12|10","day2":null,"day3":null}`. Die vier Felder je Tag sind Tagesbezeichnung, HA-Zustand sowie gerundete Höchst- und Tiefsttemperatur in der Einheit der Quelle. Fehlende Tage behalten ihre Position. Der Server filtert nach Dashboard-Zeitzone, hält nur die erforderlichen Felder für den Datumswechsel und überträgt ausschließlich Änderungen. Das Dashboard benötigt weder eine zweite Verbindung noch einen Helfer in Home Assistant.
+
+#### Wetterdetails ab Version 2.9.0
+
+Für jede benötigte Prognose einen eigenen Lesealias derselben Wetterentität anlegen. Die Dashboard-Zeitzone muss zum gewünschten lokalen Kalendertag passen.
+
+```json
+[
+  {"alias":"current","entity":"weather.home","read":true,"attributes":["temperature","temperature_unit","wind_speed_unit","pressure_unit","precipitation_unit"]},
+  {"alias":"days","entity":"weather.home","read":true,"transform":"forecast_daily"},
+  {"alias":"hours","entity":"weather.home","read":true,"transform":"forecast_hourly"}
+]
+```
+
+`forecast_daily` teilt sich das [HA-Tagesabo](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/components/weather/websocket_api.py) mit `forecast`. Das Stundenabo verwendet denselben Lesebefehl mit `forecast_type` gleich `hourly`. Liegen die [HA-Fähigkeiten](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/components/weather/const.py) vor, startet nur das jeweilige unterstützte Abo. Fällt ein Typ aus, bleiben der andere und der aktuelle Zustand erhalten. Solange keine verwertbaren Werte vorliegen, erhält der betreffende Alias `null`.
+
+Beispiel für einen Stundenwert ist `{"forecast":[{"datetime":"2026-12-24T11:00:00Z","condition":"rainy","temperature":4.3,"precipitation":0.2,"precipitation_probability":70}]}`. Der Zeitstempel enthält die UTC-Zeitzone. Aus den [HA-Prognosefeldern](https://www.home-assistant.io/actions/weather.get_forecasts/) werden außerdem `templow`, `apparent_temperature`, `wind_speed`, `wind_gust_speed`, `wind_bearing`, `humidity` und `pressure` übernommen, soweit vorhanden. Werte stehen in der Einheit der Quelle. Fehlende Felder bleiben ausgelassen. Die Regenwahrscheinlichkeit ist eine Prozentangabe. Null ist ein gültiger Messwert.
+
+Das Backend berücksichtigt pro Meldung die ersten 16 Tages- bzw. 48 Stundeneinträge und verwirft ungültige, doppelte und nicht eindeutig zeitlich zuordenbare Werte. Die Auswahl erfolgt nach dem Sortieren. Pro lokalem Tag zählt der erste Zeitpunkt ab dem heutigen Datum. Bei Stunden zählen die nächsten 23 gelieferten Zeitpunkte nach jetzt, auch über die Zeitumstellung hinweg. Der vorhandene Datenstrom verschiebt die Auswahl bei Zeitwechseln aus dem begrenzten Zwischenspeicher. Er fordert dafür keine zusätzlichen Daten an. Eine Anzeige braucht weder ein eigenes Abo bei Home Assistant noch einen Timer für neue Prognosen.
 
 ## WebSocket-Protokoll v1
 

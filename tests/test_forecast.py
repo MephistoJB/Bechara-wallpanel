@@ -2,7 +2,7 @@
 
 import asyncio
 from contextlib import asynccontextmanager
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -16,6 +16,10 @@ TODAY = date(2026, 12, 23)
 HOME = "weather.home"
 ROW = {"alias": "forecast", "entity": HOME, "read": True, "transform": "forecast"}
 TASKS = {"alias": "tasks", "entity": "todo.home", "read": True, "transform": "todo"}
+DETAILS = [
+    dict(ROW, alias="days", transform="forecast_daily"),
+    dict(ROW, alias="hours", transform="forecast_hourly"),
+]
 BOARD = {
     "entities": [
         ROW,
@@ -46,11 +50,13 @@ VALUE = {
         {"entity": "sensor.home"},
         {"attributes": ["temperature"]},
         {"control": True},
+        {"read": False},
     ],
 )
-def test_forecast_requires_read_only_weather_row(change):
+@pytest.mark.parametrize("row", [ROW, *DETAILS])
+def test_forecast_requires_read_only_weather_row(change, row):
     with pytest.raises(ValueError):
-        stream.validate({"entities": [dict(ROW, **change)]})
+        stream.validate({"entities": [dict(row, **change)]})
 
 
 def test_project_by_local_date_not_response_order():
@@ -83,13 +89,16 @@ def test_invalid_day_does_not_replace_valid_days(change):
 
 
 @asynccontextmanager
-async def running(monkeypatch, *, permitted=True, tasks=False):
+async def running(monkeypatch, *, permitted=True, tasks=False, details=False):
     class FixedClock(datetime):
         local_day = 23
+        local_hour = 12
 
         @classmethod
         def now(cls, tz=None):
-            return cls(2026, 12, cls.local_day, 12, tzinfo=ZONE).astimezone(tz)
+            return cls(2026, 12, cls.local_day, cls.local_hour, tzinfo=ZONE).astimezone(
+                tz
+            )
 
     monkeypatch.setattr(stream, "datetime", FixedClock)
     sockets = asyncio.Queue()
@@ -99,6 +108,9 @@ async def running(monkeypatch, *, permitted=True, tasks=False):
     if tasks:
         board = {"entities": [*BOARD["entities"], TASKS, dict(TASKS, alias="list2")]}
         expected_ids = ["sensor.other", "todo.home", HOME]
+    if details:
+        board = {"entities": [*board["entities"], *DETAILS]}
+    stream.validate(board)
 
     async def upstream(request):
         ws = web.WebSocketResponse()
@@ -157,6 +169,7 @@ async def running(monkeypatch, *, permitted=True, tasks=False):
                     "copy": None,
                     "other": "0",
                     **({"tasks": None, "list2": None} if tasks else {}),
+                    **({"days": None, "hours": None} if details else {}),
                 },
             }
             yield client, await sockets.get(), requests
@@ -411,4 +424,185 @@ async def test_denied_todo_cannot_be_overridden_by_client_or_late_push(monkeypat
         await event(ha, 1, {"c": {"todo.home": {"+": {"s": "3"}}}})
         await daily(ha, weather, DAY)
         assert (await client.receive_json())["s"] == {"forecast": VALUE, "copy": VALUE}
+        assert requests.empty()
+
+
+def test_forecast_details_filter_deduplicate_and_bound_before_projection():
+    now = datetime(2026, 12, 23, 12, tzinfo=ZONE)
+    incoming = [
+        {"datetime": (now + timedelta(hours=i)).isoformat(), "temperature": i}
+        for i in range(-2, 29)
+    ]
+    incoming.extend([None, {}, {"datetime": "malformed"}, dict(incoming[3])])
+    data = stream.forecast_rows(
+        {"type": "hourly", "forecast": incoming[::-1]}, "hourly"
+    )
+    assert [
+        r["temperature"] for r in stream.forecast_hours(data, now)["forecast"]
+    ] == list(range(1, 24))
+    assert [
+        r["temperature"]
+        for r in stream.forecast_hours(data, now + timedelta(hours=2))["forecast"]
+    ] == list(range(3, 26))
+
+    # Include today, retain genuine gaps and choose the earliest instant per day.
+    incoming = [
+        {"datetime": (now + timedelta(days=i)).isoformat(), "temperature": i}
+        for i in (-1, 0, 1, 3, 4, 5, 6, 7, 8)
+    ]
+    incoming.append({"datetime": "2026-12-23T23:00:00Z", "temperature": -1})
+    data = stream.forecast_rows({"type": "daily", "forecast": incoming}, "daily")
+    assert [r["temperature"] for r in stream.forecast_days(data, now)["forecast"]] == [
+        0,
+        -1,
+        3,
+        4,
+        5,
+        6,
+        7,
+    ]
+    assert stream.forecast_days(data, now + timedelta(days=9)) is None
+
+
+def test_forecast_repeated_hour_and_calendar_date_are_distinct():
+    now = datetime(2026, 10, 25, 1, 30, tzinfo=ZONE)
+    first = {"datetime": "2026-10-25T02:00:00+02:00", "temperature": 10}
+    second = {"datetime": "2026-10-25T02:00:00+01:00", "temperature": 11}
+    rows = stream.forecast_rows(
+        {"type": "hourly", "forecast": [second, first]}, "hourly"
+    )
+    assert [
+        item["temperature"] for item in stream.forecast_hours(rows, now)["forecast"]
+    ] == [10, 11]
+    assert [
+        item["temperature"]
+        for item in stream.forecast_hours(rows, now.replace(hour=2))["forecast"]
+    ] == [11]
+    assert stream.forecast_hours(rows, now.replace(hour=2, fold=1)) is None
+
+
+def test_forecast_details_drop_unapproved_and_invalid_data_and_keep_zero():
+    item = {
+        "datetime": "2026-12-24T11:00:00Z",
+        "condition": "exceptional",
+        "temperature": 0,
+        "humidity": 0,
+        "wind_bearing": "NNE",
+        "apparent_temperature": -3,
+        "pressure": 1012,
+        "wind_gust_speed": 23.7,
+        "precipitation_probability": 0,
+        "precipitation": 0,
+    }
+    incoming = [
+        dict(item, temperature=False, datetime="2026-12-23T12:00:00"),
+        dict(item, datetime="2026-13-24T22:00:00Z"),
+        dict(item, datetime="9999-12-31T23:00:00-03:00"),
+        dict(item, private="secret", templow=float("inf"), wind_speed=True),
+        {
+            "datetime": "2026-12-25T12:00:00Z",
+            "condition": "private",
+            "wind_bearing": "secret",
+            "wind_speed": {},
+        },
+    ]
+    event = {"type": "daily", "forecast": incoming}
+    assert stream.forecast_rows(event, "daily") == [
+        (datetime(2026, 12, 24, 11, tzinfo=UTC), item)
+    ]
+    assert stream.forecast_rows(event, "hourly") == []
+    for invalid in [None, {"type": "daily", "forecast": None}]:
+        assert stream.forecast_rows(invalid, "daily") == []
+
+
+async def detail_ids(requests):
+    messages = [await requests.get(), await requests.get()]
+    by_kind = {item["forecast_type"]: item for item in messages}
+    day = check_daily(by_kind["daily"])
+    hourly = by_kind["hourly"]
+    assert hourly == {
+        "id": hourly["id"],
+        "type": "weather/subscribe_forecast",
+        "forecast_type": "hourly",
+        "entity_id": HOME,
+    }
+    return day, hourly["id"]
+
+
+@pytest.mark.asyncio
+async def test_shared_daily_and_independent_hourly_lifecycle(monkeypatch):
+    async with running(monkeypatch, details=True) as (client, ha, requests):
+        day, hour = await detail_ids(requests)
+        assert requests.empty()
+        details = {
+            "forecast": [
+                {
+                    "datetime": "2026-12-23T23:00:00Z",
+                    "condition": "rainy",
+                    "temperature": 12.2,
+                    "templow": 9.9,
+                }
+            ]
+        }
+        await daily(ha, day, DAY)
+        assert (await client.receive_json())["s"] == {
+            "days": details,
+            "forecast": VALUE,
+            "copy": VALUE,
+        }
+        hours = [
+            {"datetime": "2026-12-23T12:00:00Z", "temperature": 1},
+            {"datetime": "2026-12-23T13:00:00Z", "temperature": 2},
+        ]
+        push = {"type": "hourly", "forecast": hours}
+        await event(ha, hour, push)
+        assert (await client.receive_json())["s"] == {"hours": {"forecast": hours}}
+        await event(ha, hour, push)
+        stream.datetime.local_hour = 13
+        await event(ha, 1, {"c": {"sensor.other": {"+": {"s": "1"}}}})
+        assert (await client.receive_json())["s"] == {
+            "hours": {"forecast": hours[1:]},
+            "other": "1",
+        }
+
+        # Lose only the hourly capability. No late data or re-subscription.
+        await event(ha, 1, {"c": {HOME: {"+": {"a": {"supported_features": 1}}}}})
+        assert (await client.receive_json())["s"] == {"hours": None}
+        assert (await requests.get())["subscription"] == hour
+        await event(ha, hour, push)
+        stream.datetime.local_day = 24
+        await event(ha, 1, {"c": {"sensor.other": {"+": {"s": "2"}}}})
+        assert (await client.receive_json())["s"] == {
+            "other": "2",
+            "forecast": None,
+            "copy": None,
+        }
+        stream.datetime.local_day = 25
+        await event(ha, 1, {"c": {"sensor.other": {"+": {"s": "3"}}}})
+        assert (await client.receive_json())["s"] == {"other": "3", "days": None}
+        assert requests.empty()
+
+
+@pytest.mark.asyncio
+async def test_denied_hourly_keeps_daily_and_revoke_clears_all(monkeypatch):
+    async with running(monkeypatch, details=True) as (client, ha, requests):
+        day, hour = await detail_ids(requests)
+        await ha.send_json({"type": "result", "id": hour, "success": False})
+        await daily(ha, day, DAY)
+        data = (await client.receive_json())["s"]
+        assert data.keys() == {"forecast", "copy", "days"} and data["days"]
+        await event(ha, 1, {"r": [HOME]})
+        assert (await client.receive_json())["s"] == {
+            "current": None,
+            "forecast": None,
+            "copy": None,
+            "days": None,
+        }
+        assert (await requests.get())["subscription"] == day
+        await daily(ha, day, DAY)
+        await event(
+            ha, 1, {"a": {HOME: {"s": "rainy", "a": {"supported_features": 2}}}}
+        )
+        assert (await client.receive_json())["s"] == {"current": "rainy"}
+        assert (await requests.get())["forecast_type"] == "hourly"
         assert requests.empty()

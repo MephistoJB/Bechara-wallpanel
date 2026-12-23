@@ -1,3 +1,9 @@
+# 2.9.0
+
+- Zwei neue Direktabos für Wetterentitäten liefern bis zu sieben Tage und die nächsten 23 Stunden. Unter **Entitäten & Aktionen → Aufbereitung** die benötigte Auswahl aktivieren.
+- Die Tagesdetails teilen sich die Aktualisierungen mit der bisherigen Dreitagesansicht. Die Stundenwerte laufen unabhängig davon über dieselbe Benutzerverbindung. Fehlende Prognosen bleiben offen.
+- Bestehende Dashboards benötigen keine Umstellung. Vor dem Update die App sichern.
+
 # 2.8.0
 
 - Tagesverbrauch und stündliche Leistungswerte lassen sich jetzt über die Recorder-Statistik von Home Assistant abfragen. Die optionale Zuordnung `energy_history` ist für jedes Dashboard verfügbar.
