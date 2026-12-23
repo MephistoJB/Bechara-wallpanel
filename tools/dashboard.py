@@ -99,7 +99,20 @@ def preview(manifest, files, destination):
     failures = []
 
     def serve(route):
-        url = route.request.url
+        request = route.request
+        url = request.url
+        if (
+            url.startswith("https://")
+            and request.resource_type == "document"
+            and request.frame.parent_frame is not None
+        ):
+            # Keep offline previews independent of external sites.
+            route.fulfill(
+                content_type="text/html; charset=utf-8",
+                headers={"Content-Security-Policy": "default-src 'none'; sandbox"},
+                body="Externe Seite in der lokalen Vorschau deaktiviert",
+            )
+            return
         path = urlsplit(url).path
         if not url.startswith(origin + "/") or path not in resources:
             failures.append("Unbekannte oder externe Ressource")

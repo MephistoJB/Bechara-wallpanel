@@ -57,5 +57,6 @@ def test_refuse_wrong_folder_and_links(workspace):
 def test_preview(workspace, tmp_path):
     dashboard.create("kueche", "Küche")
     manifest, files, _ = dashboard.package("kueche")
+    files["index.html"] += b'<iframe src="https://outside.invalid/"></iframe>'
     dashboard.preview(manifest, files, tmp_path)
     assert {p.name for p in tmp_path.glob("*.png")} == {"1280x800.png", "853x533.png"}
