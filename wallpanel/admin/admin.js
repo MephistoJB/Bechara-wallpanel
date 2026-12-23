@@ -415,7 +415,7 @@ const services = {
   media_player:['media_play_pause','media_play','media_pause','media_next_track','media_previous_track','volume_up','volume_down','volume_set']
 };
 const limits = {turn_on:['brightness',0,255],set_temperature:['temperature',5,35],set_cover_position:['position',0,100],volume_set:['volume_level',0,1]};
-const transforms = {raw:'Zustand',temperature:'Temperatur',number:'Zahl',weather:'Wetter',calendar:'Kalender',media:'Medien',history:'Historie',time:'Uhrzeit',date:'Datum'};
+const transforms = {raw:'Zustand',temperature:'Temperatur',number:'Zahl',weather:'Wetter',forecast:'Direktabo · 3 Folgetage',todo:'Direktabo · Offene Aufgaben',calendar:'Kalender',media:'Medien',history:'Historie',time:'Uhrzeit',date:'Datum'};
 function entities() {
   const m = doc.manifest;
   const list = el('div','list'), cards = stack(), groups = stack();
@@ -500,7 +500,10 @@ function entities() {
       const set = key => v => { entry[key]=v; changed(); };
       const entity = input(entry.entity,set('entity'));
       entity.onchange = draw;
-      const mode = choose(transforms,entry.transform || 'raw',v => { set('transform')(v); draw(); });
+      const available = {...transforms};
+      if (!entry.entity.startsWith('weather.') && entry.transform!=='forecast') delete available.forecast;
+      if (!entry.entity.startsWith('todo.') && entry.transform!=='todo') delete available.todo;
+      const mode = choose(available,entry.transform || 'raw',v => { set('transform')(v); draw(); });
       const fields = row(label('Entitäts-ID',entity),label('Alias',input(entry.alias,set('alias'))),label('Aufbereitung',mode));
       if (['number','temperature'].includes(entry.transform)) fields.append(label('Stellen',input(entry.digits??1,set('digits'),'number')));
       const flags = row(check('Lesen',entry.read,set('read')),check('Steuern',entry.control,v => {
@@ -517,12 +520,16 @@ function entities() {
       })));
       card.replaceChildren(spread(title(current?.name || entry.entity),button('Entfernen',() => remove(m.entities,entry,card),'danger plain')),
         fields, flags);
-      if (entry.read && entry.entity!=='wallpanel.clock' && entry.transform!=='history') {
+      if (entry.read && entry.entity!=='wallpanel.clock' && !['history','forecast','todo'].includes(entry.transform)) {
         card.append(el('h3','','Attribute'),choices,row(attr,button('Ergänzen',() => {
           if (!attr.value) return;
           set('attributes')([...new Set([...(entry.attributes || []),attr.value])]); draw();
         })));
       } else if (entry.attributes?.length) card.append(choices);
+      if (entry.transform==='forecast' || entry.transform==='todo') {
+        const info = entry.transform==='forecast' ? 'Wetterentität (weather.*) für die drei Folgetage.' : 'Aufgabenliste (todo.*) für bis zu zehn offene Titel.';
+        card.append(el('p','',info+' Nur Lesen aktivieren und Attribute abwählen.'));
+      }
       if (entry.control) card.append(actions(entry));
     }
     draw();

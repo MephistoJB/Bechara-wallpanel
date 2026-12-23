@@ -45,9 +45,11 @@ Entitäts-IDs gegen die tatsächlichen IDs austauschen. Aliase und Aktions-IDs s
 | `weather` | Objekt mit übersetztem Wetterzustand und gewählten Attributen, etwa `temperature` |
 | `calendar` | Objekt mit aktuellem Kalenderzustand und den gewählten Terminattributen, etwa `message`, `start_time`, `end_time` |
 | `media` | Objekt mit Wiedergabestatus und gewählten Metadaten, siehe Beispiel |
+| `forecast` | Die drei folgenden lokalen Kalendertage einer lesbaren Wetterentität über das Tagesabo von Home Assistant |
+| `todo` | Bis zu zehn offene Aufgabentitel einer freigegebenen To-do-Liste |
 | `history` | Bis zu 32 numerische Sensorwerte. Nach der ersten lesbaren Meldung einmaliger Abruf über die [Verlaufs-API](https://contributors.home-assistant.io/core/internals/rest-api/) pro Verbindung, danach Fortschreibung aus Ereignissen. Ohne Recorder-Daten beginnt die Reihe beim aktuellen Wert |
 
-Fehlende, unbekannte oder nicht verfügbare Zustände ergeben `null`. Sobald Attribute ausgewählt sind, entsteht ein Objekt mit `state` und den angeforderten Attributen. Ausgenommen die unten beschriebenen Sonos-Gruppen werden nur skalare Werte ausgegeben. Verschachtelte Werte und Zeichenketten über 2048 Zeichen ergeben `null`. `history` und die interne Uhr erlauben keine Attribute. Keine vertraulichen Sensoren oder Attribute freigeben. Namen wie `access_token` und `entity_picture` sind gesperrt.
+Fehlende, unbekannte oder nicht verfügbare Zustände ergeben `null`. Sobald Attribute ausgewählt sind, entsteht ein Objekt mit `state` und den angeforderten Attributen. Gewählte HA-Attribute liefern nur skalare Werte. Direktabos und Sonos-Gruppen besitzen eigene, fest begrenzte Ausgabeformate. Verschachtelte Werte und Zeichenketten über 2048 Zeichen ergeben `null`. `forecast`, `todo`, `history` und die interne Uhr erlauben keine Attribute. Keine vertraulichen Sensoren oder Attribute freigeben. Namen wie `access_token` und `entity_picture` sind gesperrt.
 
 Für Sonos gibt `cover_version` eine Kennung statt der Bild-URL aus Home Assistant zurück. Nur bei neuer Kennung das relative Ziel `cover/music?v=<Kennung>` laden, hier für den Alias `music`. Bei `null` das Bild ausblenden. Der Server prüft auch vor einem Cache-Treffer die Leseberechtigung über `/api/states/{entity_id}`. Er lädt ausschließlich vom festen HA-Medienproxy, folgt keinen Weiterleitungen und skaliert JPEG, PNG oder WebP auf höchstens 320 × 320 Pixel. Grenzen sind 5 MB Eingabe, 12 Megapixel und 32 verkleinerte JPEGs im Prozesscache.
 
@@ -64,6 +66,22 @@ Aggregate verwenden die Rohzustände explizit lesbarer Quellaliase. `any` liefer
 | climate | set_temperature mit temperature 5–35 |
 
 Im Manifest steht der Dienst ohne Domain. Für jede parametrisierte Aktion legt `params` die Grenzen inklusive beider Endpunkte fest. Engere Grenzen sind zulässig. Der Aufruf muss exakt die definierten Parameter liefern. Helligkeit und Position erfordern ganze Zahlen. Home Assistant kann je nach Gerät weitere Einschränkungen anwenden.
+
+### Direktabos ab Version 2.4.0
+
+Beliebige Dashboards können neben Zustandsattributen auch strukturierte Daten einer ausdrücklich lesbaren Entität abonnieren. Jede Auswahl unter **Aufbereitung** ist an eine Domain gebunden. Der Server verwaltet je Benutzerverbindung ein Abo pro Kombination aus Aufbereitung und Entität. Mehrere Aliase teilen sich dieses Abo. Das Dashboard erhält die Daten mit dem gewohnten `Wallpanel.subscribe`. Die Registrierung, Abmeldung und erneute Anmeldung bei Verbindungswechseln liegen im Backend. Ein verweigertes Abo bleibt bis zur erneuten Verfügbarkeit der Quelle oder einem Verbindungswechsel gesperrt. Verspätete Nachrichten eines alten Abos werden verworfen.
+
+Neue Quellen werden serverseitig in `FEEDS` mit Domain, festem Lesebefehl und einem Decoder für ein begrenztes Ergebnis eingetragen. Zeitabhängige Quellen können zusätzlich eine Funktion für den lokalen Datumswechsel definieren. Im Editor die Auswahl für die jeweilige Domain ergänzen. Weder ein importiertes Manifest noch ein Dashboard darf HA-Befehle, Optionen oder Ziel-IDs zur Laufzeit vorgeben.
+
+#### Offene Aufgaben
+
+`{"alias":"tasks","entity":"todo.shopping","transform":"todo","read":true}` nutzt [todo/item/subscribe](https://github.com/home-assistant/core/blob/dev/homeassistant/components/todo/__init__.py). Geeignete Listentitel wählen und im HTML als Text behandeln. Beispielausgabe `{"items":["Milch","Brot"]}`. Die ersten zehn gültigen offenen Titel in Listenreihenfolge sind auf je 160 Zeichen begrenzt. IDs, Beschreibungen, Fälligkeit und erledigte Einträge werden nicht weitergeleitet. Eine Liste ohne offene Titel liefert `{"items":[]}`. Bei fehlender Berechtigung oder ungültiger Antwort bleibt der Wert `null`.
+
+#### Tagesvorhersage
+
+`{"alias":"forecast","entity":"weather.home","transform":"forecast","read":true}` erfordert eine lesbare Wetterentität ohne Attribute und Steuerung. Die tatsächliche Entitäts-ID aus dem eigenen System wählen. Dieselbe Entität darf unter einem weiteren Alias das aktuelle Wetter liefern. Je Benutzerverbindung und Quelle läuft erst nach einer lesbaren Zustandsmeldung höchstens ein [HA-Tagesabo](https://github.com/home-assistant/core/blob/dev/homeassistant/components/weather/websocket_api.py) mit `weather/subscribe_forecast`. Verbindungsende beendet alle Abos. Bei Entzug des Zugriffs oder Ausfall verwirft der Server die Daten und meldet das Abo ab. Ein abgelehnter Abruf führt zu keiner Wiederholung bei jeder Zustandsmeldung.
+
+Der erste Snapshot enthält `null`. Ein Beispiel für eine anschließende Meldung ist `{"state":"23. Dezember","day1":"Do 24.|cloudy|12|10","day2":null,"day3":null}`. Die vier Felder je Tag sind Tagesbezeichnung, HA-Zustand sowie gerundete Höchst- und Tiefsttemperatur in der Einheit der Quelle. Fehlende Tage behalten ihre Position. Der Server filtert nach Dashboard-Zeitzone, hält nur die erforderlichen Felder für den Datumswechsel und überträgt ausschließlich Änderungen. Das Dashboard benötigt weder eine zweite Verbindung noch einen Helfer in Home Assistant.
 
 ## WebSocket-Protokoll v1
 

@@ -1,3 +1,9 @@
+# 2.4.0
+
+- Direktabos für alle Dashboards. Im Editor unter **Entitäten & Aktionen** sind für Wetterentitäten die drei Folgetage und für To-do-Listen die ersten zehn offenen Aufgabentitel wählbar.
+- Identische Abos teilen sich pro Verbindung eine Quelle. Die App prüft die Leserechte des angemeldeten Benutzers und liefert nur die aufbereiteten Änderungen. Es sind keine zusätzlichen Helfer, WebSockets oder periodischen Abfragen erforderlich.
+- Vor der Aktualisierung die App sichern. Bestehende Dashboards benötigen keine neuen Freigaben.
+
 # 2.3.0
 
 - Optionale Mediensteuerung für Sonos und HomePods über die vorhandene Dashboard-Verbindung. Räume, Gruppen und Quellen werden je Dashboard freigegeben. Die Wiedergabe beginnt erst nach ausdrücklicher Auswahl.

@@ -8,6 +8,7 @@ import math
 import re
 import time
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -176,7 +177,7 @@ def validate(manifest):
             if row.get("read"):
                 readable.add(alias)
             mode = row.get("transform", "raw")
-            check(mode in TRANSFORMS)
+            check(mode in TRANSFORMS or mode in FEEDS)
             check(type(row.get("digits", 1)) is int and 0 <= row.get("digits", 1) <= 4)
             attrs = row.get("attributes", [])
             check(isinstance(attrs, list) and len(attrs) <= 32)
@@ -192,6 +193,9 @@ def validate(manifest):
                 check(mode in ("date", "time") and not attrs and not row.get("control"))
             if mode == "history":
                 check(not attrs and entity.startswith("sensor."))
+            if mode in FEEDS:
+                check(entity.startswith(FEEDS[mode].domain + ".") and row.get("read"))
+                check(not attrs and not row.get("control"))
             allowed = SERVICES.get(entity.split(".")[0], {})
             check(isinstance(row.get("actions", []), list))
             for action in row.get("actions", []):
@@ -445,6 +449,167 @@ async def history(http, ha_url, session, entity):
     return values
 
 
+def daily_items(event):
+    """Retain only the fields needed for local rollover until the next push."""
+    if not isinstance(event, dict) or event.get("type") != "daily":
+        return []
+    items = event.get("forecast")
+    if not isinstance(items, list):
+        return []
+    fields = ("datetime", "condition", "temperature", "templow")
+    return [
+        {key: scalar(row.get(key)) for key in fields}
+        for row in items[:16]
+        if isinstance(row, dict)
+    ]
+
+
+def project_forecast(items, today, zone):
+    """Keep local calendar slots fixed even if the provider skips a day."""
+    if not isinstance(items, list):
+        return None
+    days = {"day1": None, "day2": None, "day3": None}
+    for item in items[:16]:
+        if not isinstance(item, dict):
+            continue
+        when, condition = item.get("datetime"), item.get("condition")
+        high, low = item.get("temperature"), item.get("templow")
+        if not (
+            isinstance(when, str)
+            and isinstance(condition, str)
+            and condition in WEATHER
+            and numeric(high)
+            and numeric(low)
+        ):
+            continue
+        try:
+            dt = datetime.fromisoformat(when)
+            day = (dt.astimezone(zone) if dt.tzinfo else dt).date()
+        except (ValueError, OverflowError):
+            continue
+        offset = (day - today).days
+        if 1 <= offset <= 3:
+            label = f"{DAYS[day.weekday()][:2]} {day.day}."
+            days[f"day{offset}"] = f"{label}|{condition}|{round(high)}|{round(low)}"
+    if not any(days.values()):
+        return None
+    return {"state": f"{today.day}. {MONTHS[today.month - 1]}", **days}
+
+
+def open_tasks(event):
+    """Discard identifiers, descriptions, URLs and closed items at the boundary."""
+    if not isinstance(event, dict) or not isinstance(event.get("items"), list):
+        return None
+    titles = []
+    for item in event["items"]:
+        if not isinstance(item, dict) or item.get("status") != "needs_action":
+            continue
+        title = scalar(item.get("summary"))
+        if isinstance(title, str) and title.strip():
+            titles.append(title.strip()[:160])
+            if len(titles) == 10:
+                break
+    return {"items": titles}
+
+
+@dataclass(frozen=True, slots=True)
+class Feed:
+    domain: str
+    command: dict
+    decode: Callable
+    # Only date-dependent projections retain decoded input for local rollover.
+    calendar: Callable | None = None
+
+
+# A transform selects a fixed read-only command and a bounded result schema.
+# Neither a client nor an imported manifest can pass commands or arbitrary options.
+FEEDS = {
+    "forecast": Feed(
+        "weather",
+        {"type": "weather/subscribe_forecast", "forecast_type": "daily"},
+        daily_items,
+        project_forecast,
+    ),
+    "todo": Feed("todo", {"type": "todo/item/subscribe"}, open_tasks),
+}
+
+
+class Subscriptions:
+    """One HA connection, one subscription per (transform, authorized entity)."""
+
+    def __init__(self, rows, zone):
+        self.sources = {
+            (r["transform"], r["entity"]) for r in rows if r.get("transform") in FEEDS
+        }
+        self.zone = zone
+        self.today = datetime.now(zone).date()
+        self.active = {}
+        self.denied = set()
+        self.calendar = {}
+        self.values = {}
+
+    def forget(self, serial):
+        key = self.active.pop(serial)
+        self.values.pop(key, None)
+        self.calendar.pop(key, None)
+        return key
+
+    async def sync(self, stream, ha):
+        # Wait for the state supplied by subscribe_entities in this user's session.
+        eligible = {
+            key
+            for key in self.sources
+            if stream.states.get(key[1], {}).get("s")
+            not in (None, "unknown", "unavailable")
+        }
+        self.denied.intersection_update(eligible)
+        for serial, key in list(self.active.items()):
+            if key not in eligible:
+                self.forget(serial)
+                stream.serial += 1
+                await ha.send_json(
+                    {
+                        "id": stream.serial,
+                        "type": "unsubscribe_events",
+                        "subscription": serial,
+                    }
+                )
+        for key in sorted(eligible.difference(self.active.values(), self.denied)):
+            mode, entity = key
+            stream.serial += 1
+            self.active[stream.serial] = key
+            await ha.send_json(
+                {"id": stream.serial, "entity_id": entity, **FEEDS[mode].command}
+            )
+
+    def receive(self, reply):
+        serial = reply["id"]
+        if reply["type"] == "result" and not reply.get("success"):
+            self.denied.add(self.forget(serial))
+            return True
+        if reply["type"] != "event":
+            return False
+        key = self.active[serial]
+        feed = FEEDS[key[0]]
+        data = feed.decode(reply.get("event"))
+        if feed.calendar:
+            self.calendar[key] = data
+            data = feed.calendar(data, self.today, self.zone)
+        self.values[key] = data
+        return True
+
+    def rollover(self):
+        if not self.calendar:
+            return False
+        today = datetime.now(self.zone).date()
+        if today == self.today:
+            return False
+        self.today = today
+        for key, data in self.calendar.items():
+            self.values[key] = FEEDS[key[0]].calendar(data, today, self.zone)
+        return True
+
+
 def patch(states, event, entities):
     for entity in event.get("r", []):
         states.pop(entity, None)
@@ -498,6 +663,7 @@ class Stream:
         self.entities = {r["entity"] for r in self.rows}
         self.clock = CLOCK in self.entities
         self.entities.discard(CLOCK)
+        self.feeds = None
         self.pending = {}
         self.serial = 1
         self.ha = None
@@ -623,6 +789,9 @@ class Stream:
             key, entity = row["alias"], row["entity"]
             item = self.states.get(entity, {})
             raw[key] = item.get("s")
+            if row.get("transform") in FEEDS:
+                result[key] = self.feeds.values.get((row["transform"], entity))
+                continue
             if row.get("transform") == "history" and item:
                 if entity not in self.histories:
                     self.histories[entity] = await history(
@@ -645,6 +814,8 @@ class Stream:
 
     async def connected(self, ha):
         self.states, self.histories = {}, {}
+        # Closing the upstream socket cancels all remaining HA subscriptions.
+        self.feeds = Subscriptions(self.rows, self.zone)
         async with asyncio.timeout(15):
             check((await ha.receive_json())["type"] == "auth_required")
             await ha.send_json(
@@ -669,6 +840,8 @@ class Stream:
         self.ha = ha
         self.stats["online"] = True
         await self.send(t="init", s=previous, v=1)
+        if self.feeds.sources:
+            await self.feeds.sync(self, ha)
         self.delay = 1
         pending = {}
         flush = None
@@ -703,14 +876,25 @@ class Stream:
                     and reply["id"] == self.period.serial
                 ):
                     await self.room_result(reply)
+                elif reply.get("id") in self.feeds.active:
+                    state_update = self.feeds.receive(reply)
                 elif self.media and reply["type"] == "result":
                     self.media.reply(reply)
                 if reply["type"] == "event" and reply["id"] == 1:
-                    patch(self.states, reply["event"], self.entities)
+                    event = reply["event"]
+                    patch(self.states, event, self.entities)
+                    if self.feeds.sources and any(
+                        entity in event.get(section, ())
+                        for _, entity in self.feeds.sources
+                        for section in ("a", "c", "r")
+                    ):
+                        await self.feeds.sync(self, ha)
                     state_update = True
                     if self.media:
                         self.media.changed.set()
                         await self.media.sources.changed()
+            if self.feeds.rollover():
+                state_update = True
             for serial, (key, end) in list(self.pending.items()):
                 if time.monotonic() >= end:
                     self.pending.pop(serial)

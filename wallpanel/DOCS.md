@@ -10,6 +10,15 @@ Die Administration unter **Weboberfläche öffnen** ist über Ingress für aktiv
 4. Im Editor unter **Entitäten & Aktionen** die Beispiel-IDs ersetzen und unter **Zugriffsberechtigungen** Benutzer und gewünschte Rollen wählen. **Speichern** übernimmt Rechte sofort. **Veröffentlichen** schaltet die Dateien frei. Bei einem deaktivierten Dashboard zusätzlich **Aktivieren** wählen.
 5. Mit **URL kopieren** den Link, etwa `http://homeassistant:9128/dashboard/fire/`, öffnen und über HA anmelden. In **Diagnose** Verbindung und Sitzungen prüfen. Beim Gerätewechsel die Sitzung widerrufen. Standardlaufzeit 90 Tage, konfigurierbar über `session_days`.
 
+## Direktabos ab 2.4.0
+
+Unter **Entitäten & Aktionen** die gewünschte Quelle hinzufügen, einen eigenen Alias vergeben und unter **Aufbereitung** das passende Direktabo wählen. Nur **Lesen** aktivieren und Attribute leer lassen. Im Dashboard wie gewohnt mit `Wallpanel.subscribe(alias, callback)` empfangen. Das erste Ergebnis und ein nicht verfügbares Abo können `null` sein.
+
+- **Direktabo · 3 Folgetage** für `weather.*` liefert `day1` bis `day3`. Jedes Feld enthält Wochentag und Datum, HA-Zustand, Höchst- und Tiefsttemperatur, getrennt durch `|`. Die Werte sind ganze Grad in der Einheit der Wetterentität. Für das aktuelle Wetter dieselbe Entität mit eigenem Alias und normalen Attributen hinzufügen.
+- **Direktabo · Offene Aufgaben** für `todo.*` liefert in `items` bis zu zehn offene Aufgabentitel der Liste. Nur Listen auswählen, deren Titel für alle vorgesehenen Benutzer sichtbar sein sollen. Texte mit `textContent` ausgeben.
+
+Die Quelle muss das Abo in Home Assistant unterstützen. Die App verwendet die vorhandene Benutzerverbindung. Für ein weiteres Dashboard müssen die Quellen dort separat freigegeben werden.
+
 ## Dokumentation je Dashboard
 
 Ab 2.2.0 unter **Dashboards → Bearbeiten → Dokumentation** pro Thema einen Eintrag anlegen. Ein Dashboard zuerst speichern. Unter **Dashboard-Bezüge** stehen die gespeicherten Aliase, Entitäten und Aktionen. Ein Alias als Schlagwort macht den Eintrag auch über die zugehörige Entitäts-ID auffindbar. Codex kann Einträge im Rahmen einer Wartung über Ingress pflegen. Die App führt keine KI im Hintergrund aus.

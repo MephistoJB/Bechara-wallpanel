@@ -151,3 +151,38 @@ async def test_publication_urls(site):
         assert await page.evaluate("window.copied") == url
         assert not errors
         await browser.close()
+
+
+@pytest.mark.skipif(
+    not os.environ.get("CHROME"), reason="Set CHROME=chrome for a local Playwright run"
+)
+async def test_direct_subscriptions_editor(site):
+    _, _, admin, _ = site
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch(channel=os.environ["CHROME"])
+        page = await browser.new_page(extra_http_headers=ADMIN)
+        page.set_default_timeout(7000)
+        await page.goto(str(admin.make_url("/")))
+        await page.get_by_text("Bearbeiten", exact=True).click()
+        await page.get_by_role("button", name="Entitäten & Aktionen").click()
+        query = page.get_by_placeholder("ID, Name, Gerät, Bereich oder Domain")
+        modes = page.get_by_label("Aufbereitung")
+        for entity, mode, other in (
+            ("weather.forecast_home", "forecast", "todo"),
+            ("todo.shopping", "todo", "forecast"),
+        ):
+            await query.fill(entity)
+            await page.get_by_role("button", name="ID manuell hinzufügen").click()
+            await expect(modes.first.locator(f'option[value="{other}"]')).to_have_count(
+                0
+            )
+            await modes.first.select_option(mode)
+            await expect(modes.first).to_have_value(mode)
+        await page.get_by_role("button", name="Speichern", exact=True).click()
+        await page.get_by_text("Gespeichert", exact=True).wait_for()
+        await page.reload()
+        await page.get_by_text("Bearbeiten", exact=True).click()
+        await page.get_by_role("button", name="Entitäten & Aktionen").click()
+        await expect(modes.first).to_have_value("todo")
+        await expect(modes.nth(1)).to_have_value("forecast")
+        await browser.close()
