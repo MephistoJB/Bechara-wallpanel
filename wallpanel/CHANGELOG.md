@@ -1,3 +1,9 @@
+# 2.6.0
+
+- Geschützte Alarmsteuerung für Alarmanlagen der Domain alarm_control_panel. Im Editor lassen sich Zuhause, Abwesend, Nacht, Urlaub und Entschärfen separat freigeben. Die Anlage muss den jeweiligen Modus unterstützen.
+- Nur HTTPS und die Rolle Steuern erlauben die Bedienung. Die Host-Seite bestätigt die Aktion und nimmt bei Bedarf einen Zahlen- oder Textcode entgegen. Die Dashboard-Dateien erhalten weder den Code noch die Bestätigungskennung.
+- Ohne Freigabe bleibt die bisherige Anzeige erhalten. Keine neuen Netzwerkdienste, zusätzlichen Verbindungen oder Änderungen an der Datenbank. Die App vor dem Update sichern.
+
 # 2.5.0
 
 - Eigene To-dos je Dashboard. Der Meldelink öffnet ein Formular für unterwegs, der optionale Tablet-Link blendet „Problem melden“ ein. Die normale Dashboard-Adresse bleibt unverändert.

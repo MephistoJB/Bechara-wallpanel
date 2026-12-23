@@ -23,6 +23,24 @@ from .isolation import FRAME, binding, frame_policy, shell
 from .storage import MB, ROOT, Store, archive, decode, optimize, require, unpack
 
 LOG = logging.getLogger(__name__)
+
+
+def stream_manifest(manifest, origin):
+    """Only trusted HTTPS dashboard origins may request an alarm challenge."""
+    rows = manifest.get("entities", [])
+    if origin.startswith("https://") or not any("alarm" in row for row in rows):
+        return manifest
+    return dict(
+        manifest,
+        entities=[
+            {key: value for key, value in row.items() if key != "alarm"}
+            if "alarm" in row
+            else row
+            for row in rows
+        ],
+    )
+
+
 PREVIEW = """<!doctype html><meta charset="utf-8"><script>
 window.addEventListener("message", function(e) {
   if(e.source!==window.parent || typeof e.data!=="string") return;
@@ -485,7 +503,14 @@ class Server:
                 await ws.close(code=4403)
             else:
                 await stream.serve(
-                    ws, self.http, self.auth.ha, s, m, control, stats, valid
+                    ws,
+                    self.http,
+                    self.auth.ha,
+                    s,
+                    stream_manifest(m, origin),
+                    control,
+                    stats,
+                    valid,
                 )
         finally:
             self.clients.pop(ws, None)

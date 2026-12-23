@@ -176,3 +176,31 @@ test('media messages stay on the online socket without replay',()=>{
   assert.equal(ws.sent.length,3);
   assert.equal(sockets.length,1);
 });
+
+test('alarm permissions replay to late listeners only while online, never replay commands',()=>{
+  const {panel,ws}=boot(), seen=[];
+  const grant={t:'alarm',id:'alarm',state:'disarmed',modes:['armed_home']};
+  assert.equal(panel.alarm('alarm','armed_home'),false);
+  assert.equal(panel.cancelAlarm('alarm',1),false);
+  ws.frame({t:'init',s:{}});
+  ws.frame(grant);
+  const unsubscribe=panel.onAlarm(m=>seen.push(m.t));
+  const seq=panel.alarm('alarm','armed_home');
+  assert.equal(seq,1);
+  ws.frame({t:'alarm_prompt',id:'alarm',seq});
+  assert.equal(panel.cancelAlarm('alarm',seq),true);
+  ws.frame({t:'alarm_result',id:'alarm',seq,error:'cancelled'});
+  ws.frame({t:'status',online:false});
+  ws.frame(grant);
+  panel.onAlarm(m=>seen.push(m.t));
+  ws.frame({t:'init',s:{}});
+  panel.onAlarm(m=>seen.push(m.t));
+  assert.deepEqual(seen,['alarm','alarm_result']);
+  assert.deepEqual(ws.sent,[
+    {t:'alarm_prepare',id:'alarm',mode:'armed_home',seq},
+    {t:'alarm_cancel',id:'alarm',seq}
+  ]);
+  unsubscribe();
+  ws.frame(grant);
+  assert.deepEqual(seen,['alarm','alarm_result','alarm','alarm']);
+});

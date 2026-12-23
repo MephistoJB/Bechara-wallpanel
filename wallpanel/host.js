@@ -6,12 +6,16 @@
   var url = location.protocol === 'https:' ? 'wss://' : 'ws://';
   url += location.host + location.pathname + 'ws';
   if (window !== window.top || !('sandbox' in frame) || !window.MessageChannel) return;
+  var alarm = typeof createAlarmHost === 'function' && createAlarmHost(function (data) {
+    if (online && socket && socket.readyState === 1) socket.send(JSON.stringify(data));
+  });
 
   function action(event) {
     var raw = event.data, m, k;
     if (!online || !socket || socket.readyState !== 1 || typeof raw !== 'string' || raw.length > 2048) return;
     try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || typeof m.id !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_-]{0,62}$/.test(m.id)) return;
+    if (alarm && (m.t === 'alarm_prepare' || m.t === 'alarm_cancel')) return alarm.request(m);
     if (m.t === 'history') {
       if (typeof m.seq === 'number' && m.seq > 0 && m.seq <= 2147483647 && m.seq % 1 === 0)
         socket.send(JSON.stringify({t:'history', id:m.id, seq:m.seq}));
@@ -35,6 +39,7 @@
   }
 
   function closed(code) {
+    if (alarm) alarm.reset();
     socket = null;
     online = false;
     port.postMessage(code);
@@ -69,11 +74,13 @@
     try { socket = new WebSocket(url, proof); } catch (e) { return closed(1006); }
     socket.onmessage = function (e) {
       if (!online) { online = true; delay = 1000; }
+      if (alarm ? alarm.consume(e.data) : e.data.indexOf('alarm_prompt') !== -1) return;
       port.postMessage(e.data);
     };
     socket.onclose = function (e) { closed(e.code); };
   }
   function pause() {
+    if (alarm) alarm.reset();
     paused = true;
     clearTimeout(timer);
     if (check) check.abort();

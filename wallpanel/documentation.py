@@ -76,6 +76,7 @@ def search(db, board, doc, query, *, note_id=None, summary=False):
     by_tag = {}
     for item in doc["manifest"].get("entities", []):
         actions = [a["id"] for a in item.get("actions", [])]
+        actions.extend(item.get("alarm", []))
         fields = [item["alias"], item["entity"], *actions]
         text = " ".join(fields).casefold()
         for field in fields:

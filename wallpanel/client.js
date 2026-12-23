@@ -6,6 +6,7 @@
   var media = [], histories = [], statuses = [], acks = [], status = 'connecting', socket;
   var framed = window.parent && window.parent !== window;
   var delay = 1000, retry, stopped = false;
+  var alarms = [], grants = Object.create(null), seq = 0;
   var url = window.location.href.split(/[?#]/)[0].replace(/^http/, 'ws').replace(/[^/]*$/, 'ws');
 
   function notify(list, value) {
@@ -18,6 +19,7 @@
   function changeStatus(value) {
     if (value === status) return;
     status = value;
+    if (status !== 'online') grants = Object.create(null);
     notify(statuses, value);
   }
 
@@ -25,6 +27,10 @@
     var msg;
     try { msg = JSON.parse(event.data); } catch (e) { return; }
     if (!msg) return;
+    if ((msg.t === 'alarm' || msg.t === 'alarm_result') && status === 'online') {
+      if (msg.t === 'alarm') grants[msg.id] = msg;
+      return notify(alarms, msg);
+    }
     if (msg.t === 'media' && status === 'online') return notify(media, msg);
     if (msg.t === 'history' && status === 'online') return notify(histories, msg);
     if (msg.t === 'ack') return notify(acks, msg);
@@ -33,6 +39,7 @@
     if (!msg.s || typeof msg.s !== 'object') return;
     var alias;
     if (msg.t === 'init') {
+      grants = Object.create(null);
       for (alias in values) {
         if (!Object.prototype.hasOwnProperty.call(msg.s, alias)) notify(listeners[alias], null);
       }
@@ -85,6 +92,22 @@
       if (alias in values) fn(values[alias]);
     },
     onStatus: function (fn) { statuses.push(fn); fn(status); },
+    onAlarm: function (fn) {
+      alarms.push(fn);
+      for (var id in grants) fn(grants[id]);
+      return function () { alarms = alarms.filter(function (f) { return f !== fn; }); };
+    },
+    alarm: function (id, mode) {
+      if (status !== 'online' || !socket || socket.readyState !== 1) return false;
+      seq = seq % 2147483647 + 1;
+      socket.send(JSON.stringify({t:'alarm_prepare', id:id, mode:mode, seq:seq}));
+      return seq;
+    },
+    cancelAlarm: function (id, n) {
+      if (status !== 'online' || !socket || socket.readyState !== 1) return false;
+      socket.send(JSON.stringify({t:'alarm_cancel', id:id, seq:n}));
+      return true;
+    },
     onHistory: function (fn) { histories.push(fn); },
     history: function (id, seq) {
       if (status !== 'online' || !socket || socket.readyState !== 1) return false;

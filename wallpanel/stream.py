@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 from aiohttp import ClientError, WSMsgType, web
 from PIL import Image
 
-from . import media
+from . import alarm, media
 from .room_history import Room
 
 MEDIA = web.ResponseKey("media", media.Media)
@@ -196,6 +196,8 @@ def validate(manifest):
             if mode in FEEDS:
                 check(entity.startswith(FEEDS[mode].domain + ".") and row.get("read"))
                 check(not attrs and not row.get("control"))
+            if "alarm" in row:
+                check(alarm.valid_row(row))
             allowed = SERVICES.get(entity.split(".")[0], {})
             check(isinstance(row.get("actions", []), list))
             for action in row.get("actions", []):
@@ -661,6 +663,8 @@ class Stream:
             for a in row.get("actions", [])
         }
         self.entities = {r["entity"] for r in self.rows}
+        panels = [row for row in self.rows if control and "alarm" in row]
+        self.alarm = alarm.Alarm(self, panels) if panels else None
         self.clock = CLOCK in self.entities
         self.entities.discard(CLOCK)
         self.feeds = None
@@ -755,6 +759,15 @@ class Stream:
                 request = json.loads(msg.data)
                 if isinstance(request, dict) and identifier(request.get("id")):
                     key = request["id"]
+                    if self.alarm and request.get("t") in alarm.MESSAGES:
+                        # Discard both the raw frame and any rejected code before
+                        # waiting for the next message in this long-lived task.
+                        del msg
+                        try:
+                            await self.alarm.dispatch(request)
+                        finally:
+                            request.clear()
+                        continue
                     if self.media and request.get("t") == "media":
                         await self.media.dispatch(request)
                         continue
@@ -840,6 +853,8 @@ class Stream:
         self.ha = ha
         self.stats["online"] = True
         await self.send(t="init", s=previous, v=1)
+        if self.alarm:
+            await self.alarm.start()
         if self.feeds.sources:
             await self.feeds.sync(self, ha)
         self.delay = 1
@@ -850,6 +865,11 @@ class Stream:
             # One deadline for idle clock boundaries, outstanding commands and burst coalescing.
             now = time.monotonic()
             deadlines = [d for _, d in self.pending.values()]
+            if self.alarm:
+                if self.alarm.prompt:
+                    deadlines.append(self.alarm.prompt.deadline)
+                if self.alarm.call:
+                    deadlines.append(self.alarm.call.deadline)
             if self.period:
                 deadlines.append(self.period.deadline)
             if self.clock:
@@ -878,11 +898,19 @@ class Stream:
                     await self.room_result(reply)
                 elif reply.get("id") in self.feeds.active:
                     state_update = self.feeds.receive(reply)
+                elif (
+                    self.alarm
+                    and reply["type"] == "result"
+                    and await self.alarm.reply(reply)
+                ):
+                    pass
                 elif self.media and reply["type"] == "result":
                     self.media.reply(reply)
                 if reply["type"] == "event" and reply["id"] == 1:
                     event = reply["event"]
                     patch(self.states, event, self.entities)
+                    if self.alarm:
+                        await self.alarm.changed()
                     if self.feeds.sources and any(
                         entity in event.get(section, ())
                         for _, entity in self.feeds.sources
@@ -893,6 +921,8 @@ class Stream:
                     if self.media:
                         self.media.changed.set()
                         await self.media.sources.changed()
+            if self.alarm:
+                await self.alarm.expire()
             if self.feeds.rollover():
                 state_update = True
             for serial, (key, end) in list(self.pending.items()):
@@ -938,6 +968,8 @@ class Stream:
             ):
                 pass
             self.stats["online"] = False
+            if self.alarm:
+                self.alarm.reset()
             if self.media:
                 await self.media.disconnect()
             self.period = None

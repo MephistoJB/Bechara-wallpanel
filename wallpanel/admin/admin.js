@@ -453,6 +453,21 @@ function entities() {
   }
   function actions(entry) {
     const domain = entry.entity.split('.')[0];
+    if (domain === 'alarm_control_panel') {
+      const modes = {armed_home:'Zuhause',armed_away:'Abwesend',armed_night:'Nacht',
+        armed_vacation:'Urlaub',disarmed:'Entschärfen mit Code'};
+      const choices = Object.entries(modes).map(([key,name]) =>
+        check(name,entry.alarm?.includes(key),enabled => {
+          const next = new Set(entry.alarm);
+          if (enabled) next.add(key); else next.delete(key);
+          if (next.size) entry.alarm = [...next]; else delete entry.alarm;
+          changed();
+        }));
+      return stack(el('h3','','Alarmsteuerung'),row(...choices),
+        muted('Nur von der Anlage unterstützte Modi sind bedienbar. Entschärfen nur bei aktiver Codeprüfung der Anlage freigeben. Codes gehören ausschließlich in den geschützten Dialog.'),
+        overview.base_url?.startsWith('https://') ? null :
+          badge('Die Alarmsteuerung benötigt eine HTTPS-Basis-URL. Aktuell ist nur die Anzeige möglich.','warn'));
+    }
     const allowed = Object.hasOwn(services,domain) ? services[domain] : [];
     const result = stack();
     if (!allowed.length) return muted('Für diese Domain sind keine Steuerbefehle vorgesehen.');
@@ -499,7 +514,13 @@ function entities() {
       const attrs = new Set([...(current?.attributes || []),...(entry.attributes || [])]);
       if (entry.transform==='media' && entry.entity.startsWith('media_player.')) attrs.add('cover_version');
       const set = key => v => { entry[key]=v; changed(); };
-      const entity = input(entry.entity,set('entity'));
+      const entity = input(entry.entity,v => {
+        if (entry.alarm && v !== entry.entity) {
+          delete entry.alarm;
+          entry.control = false;
+        }
+        set('entity')(v);
+      });
       entity.onchange = draw;
       const available = {...transforms};
       if (!entry.entity.startsWith('weather.') && entry.transform!=='forecast') delete available.forecast;
@@ -507,9 +528,20 @@ function entities() {
       const mode = choose(available,entry.transform || 'raw',v => { set('transform')(v); draw(); });
       const fields = row(label('Entitäts-ID',entity),label('Alias',input(entry.alias,set('alias'))),label('Aufbereitung',mode));
       if (['number','temperature'].includes(entry.transform)) fields.append(label('Stellen',input(entry.digits??1,set('digits'),'number')));
-      const flags = row(check('Lesen',entry.read,set('read')),check('Steuern',entry.control,v => {
-        if (!v && entry.actions?.length && !confirm('Alle Aktionen dieser Entität entfernen?')) { draw(); return; }
-        if (!v) entry.actions=[];
+      const isAlarm = entry.entity.startsWith('alarm_control_panel.');
+      const read = check('Lesen',entry.read,set('read'));
+      if (isAlarm && entry.control) {
+        read.querySelector('input').disabled = true;
+        mode.disabled = true;
+      }
+      const flags = row(read,check('Steuern',entry.control,v => {
+        if (!v && (entry.actions?.length || entry.alarm?.length) && !confirm('Alle Aktionen dieser Entität entfernen?')) { draw(); return; }
+        if (!v) { entry.actions=[]; delete entry.alarm; }
+        if (v && isAlarm) {
+          if ((entry.attributes?.length || entry.actions?.length || (entry.transform || 'raw')!=='raw') &&
+              !confirm('Für Alarmaktionen nur den Zustand lesen und bisherige Attribute und Aktionen entfernen?')) { draw(); return; }
+          Object.assign(entry,{read:true,transform:'raw',attributes:[],actions:[]});
+        }
         set('control')(v); draw();
       }));
       const attr = input('',()=>{});
@@ -521,7 +553,7 @@ function entities() {
       })));
       card.replaceChildren(spread(title(current?.name || entry.entity),button('Entfernen',() => remove(m.entities,entry,card),'danger plain')),
         fields, flags);
-      if (entry.read && entry.entity!=='wallpanel.clock' && !['history','forecast','todo'].includes(entry.transform)) {
+      if (!(isAlarm && entry.control) && entry.read && entry.entity!=='wallpanel.clock' && !['history','forecast','todo'].includes(entry.transform)) {
         card.append(el('h3','','Attribute'),choices,row(attr,button('Ergänzen',() => {
           if (!attr.value) return;
           set('attributes')([...new Set([...(entry.attributes || []),attr.value])]); draw();

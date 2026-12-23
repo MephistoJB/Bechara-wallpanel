@@ -9,7 +9,11 @@ from aiohttp import web
 from .storage import ROOT
 
 HOST_JS = (ROOT / "host.js").read_text()
-SCRIPT_HASH = base64.b64encode(hashlib.sha256(HOST_JS.encode()).digest()).decode()
+ALARM_JS = (ROOT / "alarm-host.js").read_text() + "\n" + HOST_JS
+HASHES = {
+    script: base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+    for script in (HOST_JS, ALARM_JS)
+}
 HOST = """<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wallpanel</title><link rel="icon" href="data:,">
@@ -33,16 +37,21 @@ def binding(sid, doc, scope):
 
 
 def shell(sid, doc, origin, report=False):
+    alarm = origin.startswith("https://") and any(
+        row.get("control") and row.get("alarm")
+        for row in doc["manifest"].get("entities", [])
+    )
+    script = ALARM_JS if alarm else HOST_JS
     path = FRAME.format(key=doc["manifest"]["id"], tag=binding(sid, doc, "frame"))
     proof = binding(sid, doc, "socket")
     ws = origin.replace("http", "ws", 1)
     csp = (
         "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; "
-        f"script-src 'sha256-{SCRIPT_HASH}'; style-src 'unsafe-inline'; img-src data:; "
+        f"script-src 'sha256-{HASHES[script]}'; style-src 'unsafe-inline'; img-src data:; "
         f"frame-src {origin}{path}; connect-src {ws} {origin}/dashboard/"
     )
     response = web.Response(
-        text=HOST % (path, proof, REPORT if report else "", HOST_JS),
+        text=HOST % (path, proof, REPORT if report else "", script),
         content_type="text/html",
         headers={"Content-Security-Policy": csp},
     )

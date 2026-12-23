@@ -185,3 +185,20 @@ Die Kennungen gelten nur für die aktuelle Verbindung, das Ziel und die zugehör
 Bilder gelangen als relative Pfade `media/<Kennung>` über die bestehende Sitzungs- und Veröffentlichungsfreigabe zur Anzeige. Die App akzeptiert eng begrenzte HA-Bildpfade und die im Manifest einzeln freigegebenen Apple-Bildhosts. Externe Aufrufe verwenden HTTPS an öffentlichen IPv4-Adressen ohne Umleitungen, Cookies oder HA-Zugangsdaten. Pro Verbindung sind drei parallele Bildabrufe und 32 zwischengespeicherte JPEGs bis 96 × 96 Pixel möglich. Ein Original darf höchstens 2 MB und 12 Megapixel umfassen.
 
 Die lokalen Tests in `tests/test_media_stream.py` prüfen beide WebSocket-Strecken, Befehlsziele, Gruppen, Suche, Ordnernavigation und den Zugriff auf Vorschaubilder mit simulierten HA-Antworten.
+
+## Geschützte Alarmsteuerung
+
+Ab Version 2.6.0 wird die Freigabe direkt an einer lesbaren Alarm-Entität konfiguriert. Beispiel für einen einzelnen Manifest-Eintrag
+
+```json
+{"entity":"alarm_control_panel.home","alias":"alarm","read":true,"control":true,
+ "alarm":["armed_home","armed_away","armed_night","disarmed"]}
+```
+
+Die Liste darf zusätzlich `armed_vacation` enthalten. Ohne Liste gibt es keine Freigabe. Bei Alarmfreigaben sind nur der Rohzustand und leere Attribut- und Aktionslisten zulässig. Keine Trigger-, Umgehungs- oder Zwangsfunktion. Für das Entschärfen muss die Integration tatsächlich Codes prüfen. Der Server bietet es nur bei gemeldetem Zahl- oder Textformat und expliziter Freigabe an. Eine laufende Scharf- oder Unscharfschaltung lässt keine weitere Bedienung zu.
+
+Einmal pro Verbindung fragt das Backend auf dem bestehenden Benutzer-WebSocket die HA-Dienste ab. Es bildet die Schnittmenge aus Manifest, aktueller Rolle, verfügbaren Diensten, Zustand und unterstützten Modi. Nachträgliche Änderungen am Dienstregister erfordern eine neue Verbindung. Die endgültige Rechte- und Codeprüfung liegt bei Home Assistant und der Integration. Die optionale Meldung `open_sensors` liefert Sperren. Die Namen stammen nur aus lesbaren Quellen. Wenn eine Tür oder ein Fenster zwischenzeitlich sicher geschlossen ist, wird eine ältere Offenmeldung desselben Kontakts verworfen. Ein leeres Feld garantiert keine Scharfschaltbarkeit.
+
+Die Anforderung erzeugt eine einmalige Bestätigung für die Sitzung, Entität und Aktion. Nach höchstens 30 Sekunden, einem Zustandswechsel oder Abbruch verfällt sie. Die Host-Seite übernimmt auch dann die Bestätigung, wenn Scharfschalten ohne Code erlaubt ist. Der Server prüft unmittelbar vor dem Senden erneut und lässt je HA-Benutzer höchstens drei Versuche pro Minute mit mindestens einer Sekunde Abstand zu. Das Limit gilt über Verbindungen hinweg im aktuellen App-Prozess. Ein erfolgreicher HA-Aufruf allein genügt nicht. Bei fehlender Zustandsbestätigung wird nach etwa zwölf Sekunden ein Timeout gemeldet. Die Anlage kann trotzdem noch reagieren. Keine automatische Wiederholung.
+
+Siehe [HA-Entität](https://contributors.home-assistant.io/core/entities/alarm-control-panel/), [HA-WebSocket](https://contributors.home-assistant.io/core/internals/websocket-api/) und [Client-API](client.md#alarmdialog).

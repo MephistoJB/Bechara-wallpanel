@@ -48,3 +48,9 @@ Für Tablets den Frame erst beim Öffnen erzeugen und beim Verlassen entfernen. 
 Dashboard-Dateien, die letzten 20 Dateistände und Sitzungen liegen unter /data. Die App in die HA-Sicherung einschließen, Sicherungen verschlüsselt aufbewahren. Vor Updates zusätzlich ZIP exportieren. ZIP enthält Quelltexte, Manifest und Assets. Sitzungen und Versionshistorie sind nur in der App-Sicherung enthalten. Für die Wiederherstellung einzelner Dateien den Versionsreiter verwenden. ZIP-Importe sind zunächst deaktiviert.
 
 Bei 403 die Ingress-Identität, HA-Administratorrolle oder Dashboard-Freigabe prüfen. Bei 404 die ID, Aktivierung und den Host abgleichen. Eine abgelaufene Sitzung durch erneutes Öffnen der Dashboard-URL ersetzen. Bei unterbrochenem Datenstrom Core-Adresse und WebSocket-Upgrade prüfen. Zugangsdaten und OAuth-URLs nie in Fehlerberichte kopieren.
+
+## Alarmanlagen ab 2.6.0
+
+In **Entitäten & Aktionen** eine Entität der Domain `alarm_control_panel` wählen. **Steuern** aktivieren und jeden gewünschten Modus einzeln freigeben. Nur nach Prüfung der tatsächlichen Codepflicht der Anlage die Option **Entschärfen mit Code** wählen. Zusätzlich benötigt der Benutzer die Rolle **Steuern** und die nötigen Home-Assistant-Rechte.
+
+Das Dashboard muss die Alarm-API verwenden. Die sichere Host-Seite öffnet den Bestätigungsdialog nur über HTTPS. Bei HTTP bleibt die Anlage eine Anzeige. Keine Codes in Dashboard-Dateien, Entitätsattributen oder der Konfiguration hinterlegen. Die Anlage prüft den eingegebenen Code. Nach einem unklaren Ergebnis den tatsächlichen Anlagenstatus prüfen. Keine automatische Wiederholung.

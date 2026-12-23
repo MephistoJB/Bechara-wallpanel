@@ -15,7 +15,7 @@ async function check() {
       languageOptions:{ecmaVersion:5,sourceType:'script'}
     }
   });
-  const result = await engine.lintFiles(['wallpanel/host.js','wallpanel/client.js','wallpanel/example/dashboard.js']);
+  const result = await engine.lintFiles(['wallpanel/host.js','wallpanel/alarm-host.js','wallpanel/client.js','wallpanel/example/dashboard.js']);
   const form = fs.readFileSync('wallpanel/report.html', 'utf8');
   const script = form.match(/<script>([\s\S]*?)<\/script>/)[1];
   result.push(...await engine.lintText(script,{filePath:'wallpanel/report.js'}));

@@ -127,3 +127,11 @@ Vor dem ersten Snapshot gilt `connecting`. Bei `offline` bleiben die letzten Wer
 | Aktuelles Android System WebView mit Fully | Kontrollgruppe. Gleiche Prüfungen wie auf Fire OS einschließlich Sitzungswiderruf und Aufwachen. |
 
 Die native Auflösung 1280 × 800 kann etwa 853 × 533 CSS-Pixeln entsprechen. Für einen Größenvergleich `--width 853 --height 533` im Benchmark verwenden. Die Referenz verwendet relative Spaltenbreiten und Höhen, mindestens 44 CSS-Pixel hohe Bedienelemente und eine gestapelte Ansicht auf schmalen Displays. Die Darstellung bleibt ohne Unterstützung für `accent-color` funktionsfähig. Ein geänderter User-Agent oder Viewport emuliert weder die WebView-Engine noch den Arbeitsspeicher des Fire HD.
+
+## Alarmdialog
+
+Voraussetzungen sind ein veröffentlichtes Dashboard mit HTTPS, eine explizite [Alarmfreigabe](stream.md#geschützte-alarmsteuerung) und die Rolle Steuern. Die isolierte Vorschau aktiviert keine echten Aktionen.
+
+- `Wallpanel.onAlarm(fn)` liefert für jede freigegebene Entität Nachrichten mit `t: "alarm"`, `id` (Alias), `state`, `modes`, `format`, `required` und `blockers`. Das Ergebnis der Registrierung ist eine Funktion zum Abmelden. Nur die gemeldeten Modi bei passendem Zustand und aktiver Verbindung anzeigen. Bei Trennung alte Freigaben verwerfen. Ein leerer Modusvorrat bedeutet nur Anzeige.
+- `Wallpanel.alarm(alias, mode)` fordert nach bewusster Auswahl einen Dialog der Host-Seite an und liefert die Sequenznummer oder `false`. Der Dialog zeigt Anlage und Aktion. Niemals selbst einen Code abfragen. Die Eingabe erfolgt ausschließlich im Host, auch für `disarmed`. Bei Navigation mit `Wallpanel.cancelAlarm(alias, seq)` einen offenen Dialog verwerfen. Bereits an HA gesendete Aufträge können dadurch nicht zurückgenommen werden.
+- Derselbe Listener erhält `t: "alarm_result"`, `id`, `seq` und `error` mit `null`, `cancelled`, `blocked`, `denied`, `timeout` oder `failed`. Ergebnisse anhand von Alias und Sequenz zuordnen. Als Anzeige ausschließlich die tatsächliche Meldung von `Wallpanel.subscribe(alias, fn)` verwenden. Bei Fehlern nicht automatisch wiederholen.
