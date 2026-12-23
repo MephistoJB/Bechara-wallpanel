@@ -3,7 +3,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir --only-binary=:all: -r requirements.txt
-COPY *.py client.js host.js alarm-host.js report.html wallpanel/
+COPY *.py client.js longpress.js host.js alarm-host.js report.html wallpanel/
 COPY admin/ wallpanel/admin/
 COPY example/ wallpanel/example/
 HEALTHCHECK --interval=60s --timeout=5s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9128/health',timeout=3)"

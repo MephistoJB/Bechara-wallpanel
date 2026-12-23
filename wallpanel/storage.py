@@ -78,6 +78,19 @@ def validate(manifest, files):
             type(manifest.get(k, 800)) is int and 100 <= manifest.get(k, 800) <= 8192
         )
     require(manifest["access"] in ("admins", "all", "selected"))
+    press = manifest.get("longpress", {})
+    require(
+        isinstance(press, dict)
+        and press.keys() <= {"enabled", "duration", "history"}
+        and type(press.get("enabled", False)) is bool
+        and type(press.get("history", True)) is bool,
+        "Ungültige Einstellungen für Langdruck-Meldungen",
+    )
+    duration = press.get("duration", 2000)
+    require(
+        type(duration) is int and 1500 <= duration <= 5000,
+        "Auslösedauer in ganzen Millisekunden von 1500 bis 5000 angeben.",
+    )
     require(
         isinstance(manifest["users"], dict)
         and all(

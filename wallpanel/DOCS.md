@@ -10,6 +10,14 @@ Die Administration unter **Weboberfläche öffnen** ist über Ingress für aktiv
 4. Im Editor unter **Entitäten & Aktionen** die Beispiel-IDs ersetzen und unter **Zugriffsberechtigungen** Benutzer und gewünschte Rollen wählen. **Speichern** übernimmt Rechte sofort. **Veröffentlichen** schaltet die Dateien frei. Bei einem deaktivierten Dashboard zusätzlich **Aktivieren** wählen.
 5. Mit **URL kopieren** den Link, etwa `http://homeassistant:9128/dashboard/fire/`, öffnen und über HA anmelden. In **Diagnose** Verbindung und Sitzungen prüfen. Beim Gerätewechsel die Sitzung widerrufen. Standardlaufzeit 90 Tage, konfigurierbar über `session_days`.
 
+## To-dos per Langdruck ab 2.7.0
+
+Unter **Dashboards → Bearbeiten → Einstellungen → To-dos per Langdruck** aktivieren, speichern und die Anzeige neu laden. Die Funktion ist anfangs ausgeschaltet. Ein kurzer Tipp bedient wie gewohnt das Dashboard. Nach einer Sekunde erscheint eine goldene Kontur. Bis zur eingestellten Auslösedauer lässt sich die Meldung durch Loslassen abbrechen. Ab der Kontur wird auch der normale Klick unterdrückt. Die Dauer ist von 1.500 bis 5.000 ms einstellbar. Nach standardmäßig zwei Sekunden erscheint bei erfolgreicher Speicherung kurz die To-do-Nummer. Bei fehlender Bestätigung erst die Liste prüfen. Es gibt keinen automatischen Neuversand.
+
+Die Anzeige bleibt geöffnet. Das To-do enthält Zeitpunkt, Bereich, Element, gemeldete Position, Ansichtsgröße, verfügbaren Gerätekontext und den Stand des Dashboards. Bei zugeordneten Aliasen ergänzt der Server die lesbaren Entitäten und geeignete Zustände aus dem aktuellen HA-Datenstrom. Die optionale Historie speichert höchstens fünf Bedienereignisse, Antworten oder Fehler im Arbeitsspeicher der Seite. Erst die Meldung übermittelt diese Auswahl. Weder der gewünschte Sollzustand einer Funktion noch die Absicht des Meldenden lassen sich sicher ableiten. Beschreibung und Priorität bei Bedarf im To-do ergänzen.
+
+Die Freigabe erlaubt dem Code des Dashboards, Meldungen zu erstellen. Deshalb nur bei geprüften Dashboards aktivieren. Eingabefelder, Schieberegler und eingebettete Fremdseiten sind ausgenommen. Eigene Gerätesteuerungen erst bei Klick auslösen. Bei Aktionen direkt beim Aufsetzen des Fingers kann der Langdruck eine bereits erfolgte Aktion nicht rückgängig machen.
+
 ## Probleme melden ab 2.5.0
 
 Unter **Dashboards → Bearbeiten → To-dos** den **Meldelink** für das Handy oder den **Tablet-Link** für die Anzeige mit zusätzlichem Meldeknopf kopieren. Für die normale Anzeige bleibt die Adresse gleich. Auf dem Handy müssen Dashboard und Home Assistant erreichbar sein. Die App richtet keinen Fernzugriff ein.

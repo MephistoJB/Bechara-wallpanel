@@ -1,4 +1,4 @@
-/* Trusted top-level page. No template data, remote routes or HTML from the frame. */
+/* Trusted top-level page. */
 (function () {
   'use strict';
   var frame = document.getElementById('panel'), port, socket, timer, stopped, online, check, paused;
@@ -16,6 +16,11 @@
     try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || typeof m.id !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_-]{0,62}$/.test(m.id)) return;
     if (alarm && (m.t === 'alarm_prepare' || m.t === 'alarm_cancel')) return alarm.request(m);
+    if (m.t === 'hold') {
+      if (/^h[a-f0-9]{32}$/.test(m.id) && new Blob([raw]).size < 4096)
+        socket.send(raw);
+      return;
+    }
     if (m.t === 'history') {
       if (typeof m.seq === 'number' && m.seq > 0 && m.seq <= 2147483647 && m.seq % 1 === 0)
         socket.send(JSON.stringify({t:'history', id:m.id, seq:m.seq}));

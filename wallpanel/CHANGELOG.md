@@ -1,3 +1,9 @@
+# 2.7.0
+
+- Langer Druck auf ein Element kann direkt ein To-do anlegen. Unter **Bearbeiten → Einstellungen** je Dashboard aktivieren und die Dauer von 1.500 bis 5.000 ms einstellen. Standard sind 2.000 ms. Bestehende Dashboards bleiben zunächst unverändert.
+- Eine goldene Kontur kündigt die Meldung an. Nach dem Speichern erscheint die Aufgabennummer. Die Meldung enthält das Element, zugeordnete Entitäten und ausgewählte Zustände. Die letzten fünf Bedienereignisse und Fehler lassen sich optional ergänzen.
+- Die Funktion nutzt die bestehende Verbindung, Anmeldung und To-do-Liste. Keine Datenbankmigration. Vor dem Update die App sichern, nach dem Aktivieren die Anzeige neu laden.
+
 # 2.6.0
 
 - Geschützte Alarmsteuerung für Alarmanlagen der Domain alarm_control_panel. Im Editor lassen sich Zuhause, Abwesend, Nacht, Urlaub und Entschärfen separat freigeben. Die Anlage muss den jeweiligen Modus unterstützen.

@@ -27,6 +27,10 @@
     var msg;
     try { msg = JSON.parse(event.data); } catch (e) { return; }
     if (!msg) return;
+    if (msg.t === 'hold') {
+      if (api.onHoldResult) api.onHoldResult(msg);
+      return;
+    }
     if ((msg.t === 'alarm' || msg.t === 'alarm_result') && status === 'online') {
       if (msg.t === 'alarm') grants[msg.id] = msg;
       return notify(alarms, msg);
@@ -86,7 +90,15 @@
     socket.onclose = closed;
   }
 
-  window.Wallpanel = {
+  function send(m) {
+    if (status !== 'online' || !socket || socket.readyState !== 1) return false;
+    socket.send(JSON.stringify(m));
+    if (api.onReportAction && (m.t==='action' || m.t==='media'))
+      api.onReportAction(m.id+(m.op ? ':'+m.op : ''));
+    return true;
+  }
+  var api = window.Wallpanel = {
+    reportHold: function (m) { return m.t==='hold' && send(m); },
     subscribe: function (alias, fn) {
       (listeners[alias] || (listeners[alias] = [])).push(fn);
       if (alias in values) fn(values[alias]);
@@ -98,33 +110,23 @@
       return function () { alarms = alarms.filter(function (f) { return f !== fn; }); };
     },
     alarm: function (id, mode) {
-      if (status !== 'online' || !socket || socket.readyState !== 1) return false;
-      seq = seq % 2147483647 + 1;
-      socket.send(JSON.stringify({t:'alarm_prepare', id:id, mode:mode, seq:seq}));
-      return seq;
+      var n = seq % 2147483647 + 1;
+      return send({t:'alarm_prepare',id:id,mode:mode,seq:n}) && (seq=n);
     },
     cancelAlarm: function (id, n) {
-      if (status !== 'online' || !socket || socket.readyState !== 1) return false;
-      socket.send(JSON.stringify({t:'alarm_cancel', id:id, seq:n}));
-      return true;
+      return send({t:'alarm_cancel', id:id, seq:n});
     },
     onHistory: function (fn) { histories.push(fn); },
     history: function (id, seq) {
-      if (status !== 'online' || !socket || socket.readyState !== 1) return false;
-      socket.send(JSON.stringify({t:'history', id:id, seq:seq}));
-      return true;
+      return send({t:'history', id:id, seq:seq});
     },
     onMedia: function (fn) { media.push(fn); },
     media: function (id, seq, op, value) {
-      if (status !== 'online' || !socket || socket.readyState !== 1) return false;
-      socket.send(JSON.stringify({t:'media', id:id, seq:seq, op:op, value:value}));
-      return true;
+      return send({t:'media', id:id, seq:seq, op:op, value:value});
     },
     onAck: function (fn) { acks.push(fn); },
     action: function (id, params) {
-      if (status !== 'online' || !socket || socket.readyState !== 1) return false;
-      socket.send(JSON.stringify({t:'action', id:id, p:params}));
-      return true;
+      return send({t:'action', id:id, p:params});
     }
   };
   window.addEventListener('online', connect);

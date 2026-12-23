@@ -1,4 +1,4 @@
-"""Per-dashboard issue inbox. Only the authenticated report page can append outside Ingress."""
+"""Per-dashboard issue inbox. Authenticated forms and opted-in long presses can append outside Ingress."""
 
 import base64
 import hashlib

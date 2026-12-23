@@ -268,6 +268,12 @@ async function save(publish) {
     await show('settings');
     throw Error('Name und gültige ID eintragen.');
   }
+  const duration = manifest.longpress?.duration ?? 2000;
+  if (!Number.isInteger(duration) || duration < 1500 || duration > 5000) {
+    await show('settings');
+    workspace.querySelector('input:invalid')?.focus();
+    throw Error('Auslösedauer in ganzen Millisekunden von 1500 bis 5000 angeben.');
+  }
   workspace.inert = true;
   try {
     await post('save',{manifest,files,revision,publish});
@@ -317,13 +323,40 @@ async function show(section) {
       row(label('Breite (px)',input(m.width || 1280,set('width'),'number')),label('Höhe (px)',input(m.height || 800,set('height'),'number')),
         button('Drehen',() => { [m.width,m.height] = [m.height || 800,m.width || 1280]; changed(); return show('settings'); }),
         label('Zeitzone',input(m.timezone || 'Europe/Berlin',set('timezone')))),
-      enabled ? row(enabled) : null));
+      enabled ? row(enabled) : null),longpressSettings(m));
   } else if (section === 'versions') workspace.append(versions(false));
   else if (section === 'assets') assets(false);
   else if (section === 'access') permissions();
   else if (section === 'entities') entities();
   else if (section === 'preview') workspace.append(preview(true));
   else codeView();
+}
+function longpressSettings(m) {
+  const config = {enabled:false,duration:2000,history:true,...m.longpress};
+  function update(key, value) {
+    config[key] = value;
+    m.longpress = config;
+    changed();
+  }
+  const duration = input(config.duration, value => update('duration',value),'number');
+  Object.assign(duration,{min:1500,max:5000,step:1,required:true});
+  const history = check('Letzte fünf Aktionen oder Fehler mitsenden',config.history,
+    value => update('history',value));
+  function toggle(enabled) {
+    duration.disabled = history.querySelector('input').disabled = !enabled;
+  }
+  toggle(config.enabled);
+  return panel(title('To-dos per Langdruck'),
+    check('Langdruck-Meldungen aktivieren',config.enabled,enabled => {
+      if (!enabled && !duration.validity.valid) {
+        duration.value = 2000;
+        update('duration',2000);
+      }
+      update('enabled',enabled);
+      toggle(enabled);
+    }),
+    muted('Langes Drücken auf ein Element erstellt automatisch ein To-do mit dem betroffenen Element und den zugeordneten Zuständen. Nach dem Speichern das Dashboard auf dem Gerät neu laden.'),
+    row(label('Auslösedauer in ms (1500–5000)',duration),history));
 }
 function versions(shared) {
   const items = shared ? overview.sharedVersions : doc.versions;

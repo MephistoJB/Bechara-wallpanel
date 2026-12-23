@@ -1,5 +1,27 @@
 # Probleme je Dashboard melden und beheben
 
+## To-dos per Langdruck ab 2.7.0
+
+Unter **Dashboards → Bearbeiten → Einstellungen → To-dos per Langdruck** aktivieren, speichern und die Anzeige neu laden. Die Funktion ist anfangs ausgeschaltet. Ein kurzer Tipp bedient wie gewohnt das Dashboard. Nach einer Sekunde erscheint eine goldene Kontur. Bis zur eingestellten Auslösedauer lässt sich die Meldung durch Loslassen abbrechen. Ab der Kontur wird auch der normale Klick unterdrückt. Die Dauer ist von 1.500 bis 5.000 ms einstellbar. Nach standardmäßig zwei Sekunden erscheint bei erfolgreicher Speicherung kurz die To-do-Nummer. Bei fehlender Bestätigung erst die Liste prüfen. Es gibt keinen automatischen Neuversand.
+
+Die Anzeige bleibt geöffnet. Das To-do enthält Zeitpunkt, Bereich, Element, gemeldete Position, Ansichtsgröße, verfügbaren Gerätekontext und den Stand des Dashboards. Bei zugeordneten Aliasen ergänzt der Server die lesbaren Entitäten und geeignete Zustände aus dem aktuellen HA-Datenstrom. Die optionale Historie speichert höchstens fünf Bedienereignisse, Antworten oder Fehler im Arbeitsspeicher der Seite. Erst die Meldung übermittelt diese Auswahl. Weder der gewünschte Sollzustand einer Funktion noch die Absicht des Meldenden lassen sich sicher ableiten. Beschreibung und Priorität bei Bedarf im To-do ergänzen.
+
+Die Freigabe erlaubt dem Code des Dashboards, Meldungen zu erstellen. Deshalb nur bei geprüften Dashboards aktivieren. Eingabefelder, Schieberegler und eingebettete Fremdseiten sind ausgenommen. Eigene Gerätesteuerungen erst bei Klick auslösen. Bei Aktionen direkt beim Aufsetzen des Fingers kann der Langdruck eine bereits erfolgte Aktion nicht rückgängig machen.
+
+### Ein Element zuordnen
+
+Das Manifest kann `"longpress": {"enabled": true, "duration": 2000, "history": true}` enthalten. Die Einstellungen gelten beim Speichern. Der Server ergänzt nur die ausgelieferte index.html. Das Dashboard benötigt die normale client.js. Auf der Vorschauseite wird die Geste nicht aktiviert.
+
+```html
+<section data-report-area="Wohnzimmer">
+  <button id="ceiling" data-report="Deckenleuchte" data-alias="ceilingLamp">Licht</button>
+</section>
+```
+
+Stabile IDs, data-key und data-heat werden als Rückfall genutzt. data-report-id benennt dynamische Elemente. data-alias nimmt durch Leerzeichen getrennte Aliase auf. data-report-value kann einen kurzen numerischen Wert oder einfachen Schaltzustand liefern. Für wechselnde Ziele erst beim Ereignis `wallpanel-report` dessen `detail` um `id`, `area`, `label`, `aliases` und `value` ergänzen. Das Ereignis steigt vom berührten Element auf. Statische Namen verwenden und niemals Formularwerte, Meldungstexte, URLs oder Zugangsdaten übernehmen. Mit `data-report-ignore` ganze Bereiche ausschließen. Bei Elementen ohne Datenbezug steht die GUI-Referenz im Vordergrund.
+
+Pro Meldung sind bis zu 32 Aliase möglich. Eine zu lange Liste wird für den Transport gekürzt. Die bestehende Detailgrenze von 4.000 Zeichen gilt auch für aufgelöste Gruppen. Die Geste fragt keine Zustände nach. Angezeigte Werte und Serverzustände können zeitlich abweichen. Die Historie zeigt die Uhrzeit des Geräts, die Erstellungszeit stammt vom Server.
+
 ## Unterwegs
 
 Öffne **Dashboards → Bearbeiten → To-dos**. Dort stehen für jedes veröffentlichte und aktive Dashboard mit Basis-URL zwei Links bereit. Beide nutzen die Anmeldung und die Leseberechtigung des betreffenden Dashboards.
@@ -42,7 +64,7 @@ Die Nummer identifiziert die Aufgabe. Die App erfasst die ursprüngliche Quelle,
 
 Nur aktive Administratoren haben über Home Assistant Ingress Lese- und Verwaltungszugriff. Wie bei der [Dokumentations-API](dashboard-documentation.md#ingress-api-ab-version-220) den authentifizierten App-Proxy verwenden, falls verfügbar, oder die angemeldete Weboberfläche. Keine Identitätsheader nachbilden.
 
-`GET api/<id>/todos` liefert `dashboard`, `generation`, `report_url` und `entries`, absteigend nach Nummer. Ohne erreichbare Veröffentlichung ist `report_url` leer. Mit `status=active` werden offene und laufende Aufgaben ausgewählt. Weitere Werte sind `open`, `working`, `done` und `all`. `q` ist die Suche mit maximal 200 Zeichen, `id` die exakte Nummer, `summary=1` lässt Details und Lösung aus. Zeitangaben `created` und `updated` sind Unix-Sekunden. `source` ist `panel` für das Meldeformular oder `admin` für die Verwaltung. `dashboard_revision` und `publication` beschreiben den ursprünglichen Stand.
+`GET api/<id>/todos` liefert `dashboard`, `generation`, `report_url` und `entries`, absteigend nach Nummer. Ohne erreichbare Veröffentlichung ist `report_url` leer. Mit `status=active` werden offene und laufende Aufgaben ausgewählt. Weitere Werte sind `open`, `working`, `done` und `all`. `q` ist die Suche mit maximal 200 Zeichen, `id` die exakte Nummer, `summary=1` lässt Details und Lösung aus. Zeitangaben `created` und `updated` sind Unix-Sekunden. `source` ist `panel` für das Meldeformular oder den Langdruck und `admin` für die Verwaltung. `dashboard_revision` und `publication` beschreiben den ursprünglichen Stand.
 
 `POST api/<id>/todos` benötigt JSON und `X-Wallpanel: 1`. Für eine neue Aufgabe `id` und `revision` auf 0 setzen. Sonst die gelesenen Werte übernehmen. Für jede Änderung die aktuelle Dashboard-Generation verwenden. Beispiel für eine abgeschlossene Aufgabe mit fiktiven Nummern und Prüfwerten.
 

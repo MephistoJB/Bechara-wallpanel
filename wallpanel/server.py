@@ -17,7 +17,7 @@ from pathlib import Path
 from aiohttp import ClientError, ClientSession, ClientTimeout, DummyCookieJar, web
 from PIL import Image
 
-from . import documentation, stream, todos
+from . import documentation, longpress, stream, todos
 from .auth import Auth, allowed, digest, reject_embedded_login, rpc
 from .isolation import FRAME, binding, frame_policy, shell
 from .storage import MB, ROOT, Store, archive, decode, optimize, require, unpack
@@ -417,7 +417,9 @@ class Server:
                 or not allowed(doc["manifest"], s["user"], s["admin"])[0]
             ):
                 await self.disconnect(sid, 4403)
-            elif before.get(k, {}).get("live") != doc["live"]:
+            elif before.get(k, {}).get("live") != doc["live"] or longpress.config(
+                before.get(k, {})
+            ) != longpress.config(doc):
                 await self.disconnect(sid, 4410)
             else:
                 await self.disconnect(sid, 1012)
@@ -486,6 +488,10 @@ class Server:
             "online": False,
         }
         s["connections"] += 1
+        if longpress.config(doc):
+            ws[longpress.SINK] = lambda req, states: longpress.append(
+                self.store, doc, req, states, stats
+            )
         self.clients[ws] = sid, stats
         self.grants[binding(sid, doc, "frame")] = sid, time.monotonic() + 90
 
@@ -592,7 +598,10 @@ class Server:
             if request.headers.get("Sec-Fetch-Dest", "iframe") != "iframe":
                 raise web.HTTPForbidden()
             csp = frame_policy(origin, key, tag)
-        return static(request, path, decode(data), csp)
+        raw = decode(data)
+        if path == "index.html":
+            raw = longpress.inject(raw, doc)
+        return static(request, path, raw, csp)
 
 
 async def main():

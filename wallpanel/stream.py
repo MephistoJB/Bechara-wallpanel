@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 from aiohttp import ClientError, WSMsgType, web
 from PIL import Image
 
-from . import alarm, media
+from . import alarm, longpress, media
 from .room_history import Room
 
 MEDIA = web.ResponseKey("media", media.Media)
@@ -759,6 +759,18 @@ class Stream:
                 request = json.loads(msg.data)
                 if isinstance(request, dict) and identifier(request.get("id")):
                     key = request["id"]
+                    if request.get("t") == "hold":
+                        if not self.valid():
+                            await self.ws.close(code=4403)
+                            return
+                        sink = self.ws.get(longpress.SINK)
+                        result = (
+                            sink(request, getattr(self, "states", {}))
+                            if sink
+                            else {"error": "denied"}
+                        )
+                        await self.send(t="hold", id=key, **result)
+                        continue
                     if self.alarm and request.get("t") in alarm.MESSAGES:
                         # Discard both the raw frame and any rejected code before
                         # waiting for the next message in this long-lived task.
