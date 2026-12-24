@@ -445,11 +445,15 @@ function assets(shared) {
 const toggles = ['toggle','turn_on','turn_off'];
 const services = {
   switch:toggles,fan:toggles,input_boolean:toggles,light:toggles,
-  number:['set_value'],select:['select_option'],button:['press'],
+  number:['set_value'],select:['select_option','set_program_and_options'],button:['press'],
   climate:['set_temperature'],cover:['open_cover','close_cover','stop_cover','set_cover_position'],
   media_player:['media_play_pause','media_play','media_pause','media_next_track','media_previous_track','volume_up','volume_down','volume_set']
 };
 const limits = {turn_on:['brightness',0,255],set_temperature:['temperature',5,35],set_cover_position:['position',0,100],volume_set:['volume_level',0,1],set_value:['value',null,null,null]};
+const ovenBounds = {
+  cooking_oven_option_setpoint_temperature:['Temperatur (°C)',30,275,5],
+  b_s_h_common_option_duration:['Dauer (Sekunden)',300,10800,300]
+};
 const weatherFeeds = {forecast:'3 Folgetage',forecast_daily:'Bis zu 7 Tage',forecast_hourly:'Bis zu 23 kommende Stunden'};
 const transforms = {raw:'Zustand',changed:'Letzter Zustandswechsel (ms)',temperature:'Temperatur',number:'Zahl',weather:'Wetter',
   ...Object.fromEntries(Object.entries(weatherFeeds).map(([k,v])=>[k,'Direktabo · '+v])),
@@ -512,15 +516,36 @@ function entities() {
     function draw(action) {
       const p = domain==='light'||action.service!=='turn_on' ? limits[action.service] : null;
       const line = row(label('Aktion',el('code','',action.service)),label('Aktions-ID',input(action.id,v => { action.id=v; changed(); })));
-      if (action.service==='select_option') {
+      const oven = action.service==='set_program_and_options';
+      if (oven) {
+        const device = input(action.device_id,v=>{ action.device_id=v.trim(); changed(); });
+        device.pattern='[a-f0-9]{32}';
+        device.required=true;
+        line.append(stack(
+          el('h3','','Home Connect · Backofen starten'),
+          muted('Diese Aktion startet den Ofen. Nur das aktive Programm des zugehörigen Geräts verwenden. Die HA-Geräte-ID legt das Ziel fest. Eine zusätzliche Freigabe über select_option könnte die gewählten Grenzen umgehen.'),
+          label('HA-Geräte-ID des Backofens',device)
+        ));
+        for (const [name,[caption,min,max,step]] of Object.entries(ovenBounds)) {
+          const fields = row();
+          ['Min.','Max.','Schrittweite'].forEach((text,i)=>{
+            const field = input(action.params[name][i],v=>{ action.params[name][i]=v; changed(); },'number');
+            Object.assign(field,{min:i===2?step:min,max,step,required:true});
+            fields.append(label(caption+' · '+text,field));
+          });
+          line.append(stack(muted(caption+' · '+min+' bis '+max+' in Schritten von '+step),fields));
+        }
+      }
+      if (oven || action.service==='select_option') {
+        const key=oven?'program':'option';
         const options = el('textarea','');
         options.rows=4;
-        options.value=action.params.option.join('\n');
+        options.value=action.params[key].join('\n');
         options.oninput=()=>{
-          action.params.option=options.value.split('\n').map(s=>s.trim()).filter(Boolean);
+          action.params[key]=options.value.split('\n').map(s=>s.trim()).filter(Boolean);
           changed();
         };
-        line.append(label('Erlaubte HA-Optionen, eine je Zeile',options));
+        line.append(label(oven?'Erlaubte Heizarten (HA-IDs), eine je Zeile':'Erlaubte HA-Optionen, eine je Zeile',options));
       }
       if (p) {
         const [name,lo,hi] = p;
@@ -550,6 +575,12 @@ function entities() {
       const p = limits[service];
       if (p && service!=='turn_on') a.params[p[0]]=p.slice(1);
       if (service==='select_option') a.params.option=[];
+      if (service==='set_program_and_options') {
+        a.id=entry.alias.slice(0,63-service.length-1)+'_'+service;
+        a.device_id='';
+        a.params.program=[];
+        for (const [name,[,,,step]] of Object.entries(ovenBounds)) a.params[name]=[null,null,step];
+      }
       entry.actions ??= [];
       entry.actions.push(a);
       draw(a);

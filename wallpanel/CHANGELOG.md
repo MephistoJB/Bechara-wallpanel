@@ -1,3 +1,8 @@
+# 2.12.0
+
+- Eine freigegebene Home-Connect-Ofenaktion kann die Heizart zusammen mit Solltemperatur und Dauer starten. Zielgerät, zulässige Programme und Wertebereiche werden pro Aktion festgelegt. Diese Aktion startet das Gerät unmittelbar.
+- Der Server prüft die Heizart gegen die aktuelle Optionsliste und das Manifest. Sekunden und Grad Celsius müssen innerhalb der freigegebenen Grenzen und Schrittweiten liegen. Vorhandene Dashboards erhalten keine neuen Rechte.
+
 # 2.11.0
 
 - Einzelne Home-Assistant-Tasten lassen sich im Manifest mit Lesen, Steuern und der parameterlosen Aktion `press` freigeben. Ein fehlender Zeitpunkt des letzten Tastendrucks ist zulässig. Fehlende und nicht verfügbare Entitäten bleiben gesperrt.

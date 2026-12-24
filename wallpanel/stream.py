@@ -30,6 +30,11 @@ PRIVATE = re.compile(
     re.IGNORECASE,
 )
 SWITCH = {"toggle": {}, "turn_on": {}, "turn_off": {}}
+OVEN_START = "set_program_and_options"
+OVEN_LIMITS = {
+    "cooking_oven_option_setpoint_temperature": (30, 275, 5),
+    "b_s_h_common_option_duration": (300, 10800, 300),
+}
 SERVICES = {
     "light": {**SWITCH, "turn_on": {"brightness": (0, 255)}},
     "switch": SWITCH,
@@ -54,7 +59,10 @@ SERVICES = {
     "climate": {"set_temperature": {"temperature": (5, 35)}},
     "button": {"press": {}},
     "number": {"set_value": {"value": None}},
-    "select": {"select_option": {"option": None}},
+    "select": {
+        "select_option": {"option": None},
+        OVEN_START: {"program": None, **OVEN_LIMITS},
+    },
 }
 WEATHER = dict(
     sunny="Sonnig",
@@ -282,6 +290,12 @@ def validate(manifest):
                 actions.add(key)
                 service = action["service"]
                 check(service in allowed)
+                if service == OVEN_START:
+                    check(
+                        row.get("read")
+                        and action.keys() == {"id", "service", "device_id", "params"}
+                        and re.fullmatch("[a-f0-9]{32}", action["device_id"])
+                    )
                 if service == "press":
                     check(row.get("read"))
                 params = action.get("params", {})
@@ -292,6 +306,25 @@ def validate(manifest):
                     or (service == "turn_on" and not params)
                 )
                 for field, bounds in params.items():
+                    if field == "program":
+                        check(
+                            valid_options(bounds)
+                            and all(
+                                re.fullmatch("cooking_oven_program_heating_mode_[a-z0-9_]+", v)
+                                for v in bounds
+                            )
+                        )
+                        continue
+                    if field in OVEN_LIMITS:
+                        low, high, step = OVEN_LIMITS[field]
+                        check(
+                            isinstance(bounds, list)
+                            and len(bounds) == 3
+                            and all(type(n) is int and n % step == 0 for n in bounds)
+                            and low <= bounds[0] <= bounds[1] <= high
+                            and on_grid(bounds[1], *bounds)
+                        )
+                        continue
                     if field == "option":
                         check(row.get("read") and valid_options(bounds))
                         continue
@@ -349,14 +382,17 @@ def command(message, actions, states=None):
         # A button with no previous press can legitimately have state "unknown".
         check((states or {}).get(entity, {}).get("s") not in (None, "unavailable"))
     for name, value in params.items():
-        if name in ("option", "value"):
+        if name in OVEN_LIMITS:
+            check(type(value) is int and on_grid(value, *limits[name]))
+            continue
+        if name in ("option", "value", "program"):
             item = (states or {}).get(entity, {})
             check(item.get("s") not in (None, "unavailable"))
             # An unselected select may still expose its valid live options.
-            if name != "option":
+            if name == "value":
                 check(item.get("s") != "unknown")
             attrs = item.get("a", {})
-            if name == "option":
+            if name in ("option", "program"):
                 check(
                     isinstance(value, str)
                     and value in limits[name]
@@ -374,6 +410,19 @@ def command(message, actions, states=None):
         check(numeric(value) and limits[name][0] <= value <= limits[name][1])
         if name in ("brightness", "position"):
             check(type(value) is int)
+    if action["service"] == OVEN_START:
+        # HA expects device_id in service_data. Neither the device nor the
+        # affected program scope may be supplied by the sandbox.
+        return {
+            "type": "call_service",
+            "domain": "home_connect",
+            "service": OVEN_START,
+            "service_data": {
+                "device_id": action["device_id"],
+                "affects_to": "active_program",
+                **params,
+            },
+        }
     return {
         "type": "call_service",
         "domain": entity.split(".")[0],
