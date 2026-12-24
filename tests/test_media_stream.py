@@ -5,6 +5,7 @@ import io
 import json
 import socket
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
 
 import pytest
 from aiohttp import ClientSession, web
@@ -432,13 +433,83 @@ async def test_source_handles_read_only_refresh_and_scope():
         assert not f.upstream
 
 
+async def test_back_and_reopen_use_cached_rows_but_reissue_private_handles():
+    async with running() as (f, ws):
+        f.not_shown = 3
+        root = await f.ask(ws, "music", "browse")
+        folder = root["items"][1]["id"]
+        child = await f.ask(ws, "music", "browse", value=folder)
+        old_track = child["items"][0]["id"]
+        f.not_shown = 0
+        back = await f.ask(ws, "music", "browse")
+        assert back["can_search"] and back["not_shown"] == 3
+        assert "hidden" not in json.dumps(back) and ROOT not in json.dumps(back)
+        fresh = back["items"][1]
+        assert fresh["id"] != folder and fresh["thumbnail"] == "media/" + fresh["id"]
+        assert not (await f.ask(ws, "music", "browse", value=folder))["ok"]
+        reopened = await f.ask(ws, "music", "browse", value=fresh["id"])
+        track = reopened["items"][0]["id"]
+        assert track != old_track
+        assert not (await f.ask(ws, "music", "start", value=old_track))["ok"]
+        assert [q["media_content_id"] for q in f.upstream] == [ROOT, "b"]
+        # A cached directory can never authorize playback.
+        f.allow = False
+        assert (await f.ask(ws, "music", "start", value=track))["error"] == "denied"
+        assert len(f.upstream) == 3 and f.upstream[-1]["media_content_id"] == "b"
+        assert not f.calls
+
+
+async def test_browse_cache_is_private_to_socket_and_room():
+    async with running() as (f, ws), running() as (other, second):
+        folder = (await f.ask(ws, "music", "browse"))["items"][1]["id"]
+        other.allow = False
+        assert (await other.ask(second, "music", "browse"))["error"] == "denied"
+        assert not (await other.ask(second, "music", "browse", value=folder))["ok"]
+        assert len(other.upstream) == 1
+        f.catalog[ROOT] = [item("new", "Other room")]
+        living = await f.ask(ws, "living", "browse")
+        assert living["items"][0]["title"] == "Other room"
+        f.allow = False
+        assert (await f.ask(ws, "music", "browse"))["error"] == "denied"
+        f.allow = True
+        f.catalog[ROOT] = []
+        assert (await f.ask(ws, "music", "browse"))["items"] == []
+        f.catalog[ROOT] = [item("ready")]
+        assert len((await f.ask(ws, "music", "browse"))["items"]) == 1
+        assert len(f.upstream) == 5
+
+
+@pytest.mark.parametrize("folders, size", [(8, 1), (2, 256)])
+async def test_browse_cache_bounds_evict_oldest_child(folders, size):
+    async with running() as (f, ws):
+        f.catalog[ROOT] = [item("0", folder=True), item("last", folder=True)]
+        child = await f.ask(ws, "music", "browse")
+        for i in range(folders - 1):
+            f.catalog[str(i)] = [item(str(i + 1), folder=True)]
+            f.catalog[str(i)] += [item("track" + str(n)) for n in range(size - 1)]
+            child = await f.ask(ws, "music", "browse", value=child["items"][0]["id"])
+        # Touch root before exceeding the limit. The oldest child should
+        # then be evicted instead of the root.
+        root = await f.ask(ws, "music", "browse")
+        f.catalog["last"] = [item(str(n)) for n in range(size)]
+        last = await f.ask(ws, "music", "browse", value=root["items"][1]["id"])
+        assert len(last["items"]) == size
+        root = await f.ask(ws, "music", "browse")
+        assert len(f.upstream) == folders + 1
+        await f.ask(ws, "music", "browse", value=root["items"][0]["id"])
+        assert len(f.upstream) == folders + 2
+        assert f.upstream[-1]["media_content_id"] == "0"
+
+
 async def test_source_changes_and_group_coordinator():
     async with running() as (f, ws):
         first = (await f.ask(ws, "dining", "browse"))["items"][0]
         await f.set_groups(["living", "dining"])
         assert (await f.receive(ws, "media"))["error"] == "changed"
         assert not (await f.ask(ws, "dining", "start", value=first["id"]))["ok"]
+        f.catalog[ROOT] = [item("group", "Group")]
         second = (await f.ask(ws, "dining", "browse"))["items"][0]
+        assert second["title"] == "Group"
         assert (await f.ask(ws, "dining", "start", value=second["id"]))["ok"]
         assert f.calls[-1]["target"] == {"entity_id": ENT["living"]}
         f.states[ENT["dining"]]["a"]["source_list"] = ["Changed"]
@@ -446,6 +517,13 @@ async def test_source_changes_and_group_coordinator():
         assert (await f.receive(ws, "media"))["error"] == "changed"
         assert not (await f.ask(ws, "dining", "start", value=second["id"]))["ok"]
         assert len(f.calls) == 1
+        f.catalog[ROOT] = [item("new", "New source")]
+        updated = await f.ask(ws, "dining", "browse")
+        assert updated["items"][0]["title"] == "New source"
+        f.states[ENT["dining"]]["a"]["supported_features"] &= ~media.BROWSE
+        await f.set_groups(["living", "dining"])
+        assert (await f.receive(ws, "media"))["error"] == "changed"
+        assert not (await f.ask(ws, "dining", "browse"))["ok"]
 
 
 async def test_apple_music_browse_search_play_and_back():
@@ -620,7 +698,9 @@ async def test_old_library_handle_revoked_before_next_catalogue_arrives():
         assert next_result["seq"] == 2 and next_result["items"] == []
 
 
-async def test_search_requires_root_and_clean_query():
+async def test_search_requires_root_and_clean_query(monkeypatch):
+    now = 100
+    monkeypatch.setattr(media, "time", SimpleNamespace(monotonic=lambda: now))
     async with running() as (f, ws):
         assert not (await f.ask(ws, "dining", "search", value="Test"))["ok"]
         root = await f.ask(ws, "dining", "browse")
@@ -637,7 +717,12 @@ async def test_search_requires_root_and_clean_query():
         assert not (await f.ask(ws, "music", "search", value="Test"))["ok"]
         assert len(f.upstream) == 1
         f.searchable = False
+        now += 59
+        assert (await f.ask(ws, "dining", "browse"))["can_search"]
+        assert len(f.upstream) == 1
+        now += 1  # Hits must not extend the lifetime of a listing.
         assert not (await f.ask(ws, "dining", "browse"))["can_search"]
+        assert len(f.upstream) == 2
         assert not (await f.ask(ws, "dining", "search", value="Mozart"))["ok"]
 
 

@@ -1,3 +1,8 @@
+# 2.10.1
+
+- Medienquellen öffnen bereits besuchte Ordner schneller. Pro Verbindung bleiben höchstens acht Verzeichnisse mit insgesamt 512 Einträgen für maximal 60 Sekunden im Arbeitsspeicher des Add-ons. Erneutes Öffnen verlängert die Frist nicht.
+- Wechsel von Raum, Gruppe oder Quellenliste verwerfen die zwischengespeicherten Verzeichnisse. Vor der Wiedergabe wird weiterhin live geprüft. Keine Änderung der Dashboard-Dateien erforderlich.
+
 # 2.10.0
 
 - Zahlen und Auswahllisten über einzeln freigegebene Aktionen bedienen. Grenzen und Optionen werden sowohl im Manifest als auch im aktuellen HA-Zustand geprüft.

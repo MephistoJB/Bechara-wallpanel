@@ -223,6 +223,7 @@ class Media:
                 "unauthorized",
                 "forbidden",
             ):
+                self.sources.folders.clear()
                 raise MediaError("denied")
             raise MediaError("failed")
         return result.get("result")
@@ -431,6 +432,13 @@ class Source:
 
 
 @dataclass(slots=True)
+class Folder:
+    expires: float
+    meta: dict
+    rows: list[tuple[Source, dict]]
+
+
+@dataclass(slots=True)
 class Search:
     query: str
     expires: float
@@ -496,6 +504,7 @@ class Sources:
         self.generation = 0
         self.signal = None
         self.cache = {}
+        self.folders = {}
 
     def advance(self):
         self.generation += 1
@@ -504,6 +513,8 @@ class Sources:
             self.followup = None
 
     async def invalidate(self):
+        self.folders.clear()
+        self.signal = None
         self.items.clear()
         self.path.clear()
         self.search = None
@@ -514,15 +525,38 @@ class Sources:
             await self.media.stream.send(**current, ok=False, error="changed")
 
     async def changed(self):
-        if self.current and self.signal != self.signature(self.current["id"]):
+        if self.signal and self.signal != self.signature(self.signal[0]):
             await self.invalidate()
 
-    def signature(self, alias):
+    def signature(self, alias, members=None):
         try:
-            a = self.media.attrs(alias)
-            return self.media.members(alias), tuple(a.get("source_list") or [])
+            a = self.media.attrs(alias, BROWSE)
+            return (
+                alias,
+                members or self.media.group(alias),
+                a.get("source_list"),
+            )
         except MediaError:
             return None
+
+    def folder(self, key):
+        # Per connection, one room/group at a time. Hits update LRU order
+        # without extending the lifetime of the original HA response.
+        now = time.monotonic()
+        for old, folder in list(self.folders.items()):
+            if folder.expires <= now:
+                del self.folders[old]
+        if key in self.folders:
+            self.folders[key] = self.folders.pop(key)
+            return self.folders[key]
+
+    def remember(self, key, meta, rows):
+        if not rows:
+            return
+        count = len(rows) + sum(len(f.rows) for f in self.folders.values())
+        while len(self.folders) >= 8 or count > 512:
+            count -= len(self.folders.pop(next(iter(self.folders))).rows)
+        self.folders[key] = Folder(time.monotonic() + 60, meta, rows)
 
     async def listing(self, alias, parent, meta=None, *, library=False):
         # Search is scoped to the same configured HA node as the root listing.
@@ -581,6 +615,9 @@ class Sources:
             and item.parent == self.search.query
             and time.monotonic() < self.search.expires
         ):
+            # Never authorize playback from a directory snapshot.
+            if isinstance(item.parent, dict):
+                self.folders.pop(self.folder_key(item.parent), None)
             rows = await self.listing(alias, item.parent, library=item.library)
             require(
                 any(
@@ -607,7 +644,12 @@ class Sources:
         require(alias in self.media.sonos)
         require(self.spec, "unavailable")
         require(value is None or isinstance(value, str))
+        require(
+            self.media.stream.valid() and self.media.stream.stats["online"], "offline"
+        )
         members = self.media.group(alias)
+        signal = self.signature(alias, members)
+        require(signal)
         path = []
         if op == "search":
             require(self.can_search and self.current and self.current["id"] == alias)
@@ -633,6 +675,9 @@ class Sources:
                     return
         elif op == "browse" and value is None:
             parent = self.spec["node"]
+            if signal != self.signal:
+                self.folders.clear()
+            self.signal = signal
             self.items.clear()
             self.path.clear()
             self.search = None
@@ -660,19 +705,27 @@ class Sources:
         # the previous folder handles while the next selection is loading.
         self.items = {key: self.items[key] for key in path}
         self.path = path
-        meta = {}
-        rows = await self.listing(alias, parent, meta)
-        require(
-            generation == self.generation and self.media.group(alias) == members,
-            "stale",
-        )
-        output, entries = self.project(alias, members, parent, rows)
+        require(self.signal == signal, "stale")
+        key = self.folder_key(parent) if op == "browse" else None
+        cached = self.folder(key) if key else None
+        if cached:
+            meta, prepared = cached.meta, cached.rows
+        else:
+            meta = {}
+            rows = await self.listing(alias, parent, meta)
+            require(
+                generation == self.generation and self.signal == self.signature(alias),
+                "stale",
+            )
+            prepared = self.prepare(alias, members, parent, rows)
+            if key:
+                self.remember(key, meta, prepared)
+        output, entries = self.project(prepared)
         entries.update(self.items)
         self.items = entries
         if op == "browse" and value is None:
             self.can_search = meta["can_search"]
         self.current = response.copy()
-        self.signal = self.signature(alias)
         if "not_shown" in meta:
             response["not_shown"] = meta["not_shown"]
         response["can_search"] = self.can_search
@@ -685,8 +738,13 @@ class Sources:
             }:
                 return generation, alias, members, self.search
 
-    def project(self, alias, members, parent, rows, seen=None):
-        output, entries = [], {}
+    @staticmethod
+    def folder_key(parent):
+        return parent["media_content_type"], parent["media_content_id"]
+
+    def prepare(self, alias, members, parent, rows, seen=None):
+        # Keep only validated fields, never raw HA replies or client handles.
+        prepared = []
         for row in rows:
             src = self.entry(alias, members, parent, row)
             if seen is not None:
@@ -694,10 +752,7 @@ class Sources:
                     continue
                 seen.add(src.identity)
                 src.library = True
-            key = secrets.token_urlsafe(16)
-            entries[key] = src
             view = {
-                "id": key,
                 "title": row["title"],
                 "can_play": src.play,
                 "can_expand": src.expand,
@@ -707,6 +762,16 @@ class Sources:
             for field in ("media_class", "subtitle", "icon", "icon_color", "color"):
                 if label := display(row.get(field)):
                     view[field] = label
+            prepared.append((src, view))
+        return prepared
+
+    @staticmethod
+    def project(prepared):
+        output, entries = [], {}
+        for src, fields in prepared:
+            key = secrets.token_urlsafe(16)
+            entries[key] = src
+            view = dict(fields, id=key)
             if src.image:
                 view["thumbnail"] = "media/" + key
             output.append(view)
@@ -729,7 +794,9 @@ class Sources:
             ):
                 return
             seen = {search.entries[item["id"]].identity for item in search.output}
-            extra, entries = self.project(alias, members, search.query, rows, seen)
+            extra, entries = self.project(
+                self.prepare(alias, members, search.query, rows, seen)
+            )
             if not extra or len(extra) + len(search.output) > 512:
                 return
             # The active view and its navigation cache share the same entries.
