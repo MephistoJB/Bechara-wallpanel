@@ -1,3 +1,9 @@
+# 2.14.0
+
+- Optionale lokale Durchsagen über die HTTPS-Hostseite. Das Mikrofon bleibt außerhalb des isolierten Dashboards. Ohne ausdrücklich konfigurierte Raumfreigaben ist die Funktion deaktiviert.
+- Einmalige WebM-Übertragung, begrenzte Konvertierung im Arbeitsspeicher und getrennte Aufträge für zugelassene Mediengeräte. Unklare Gruppen werden gesperrt. Die App enthält jetzt FFmpeg.
+- Einrichtung, Einschränkungen und Abnahme siehe [Intercom](https://github.com/MephistoJB/Bechara-wallpanel/blob/main/docs/intercom.md).
+
 # 2.13.0
 
 - Die Aufbereitung „Verfügbarkeit“ liefert einen booleschen Wert über die bestehende Verbindung. Eine noch nie gedrückte Taste kann verfügbar sein, obwohl ihr letzter Betätigungszeitpunkt unbekannt ist. Fehlende und nicht verfügbare Entitäten liefern false.

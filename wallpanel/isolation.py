@@ -3,6 +3,8 @@
 import base64
 import hashlib
 import hmac
+import html
+import json
 
 from aiohttp import web
 
@@ -11,8 +13,12 @@ from .storage import ROOT
 HOST_JS = (ROOT / "host.js").read_text()
 ALARM_JS = (ROOT / "alarm-host.js").read_text() + "\n" + HOST_JS
 MEMORY_JS = (ROOT / "memory-host.js").read_text() + "\n"
+INTERCOM_JS = (ROOT / "intercom-host.js").read_text() + "\n"
 HASHES = {
-    script: base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+    prefix + script: base64.b64encode(
+        hashlib.sha256((prefix + script).encode()).digest()
+    ).decode()
+    for prefix in ("", INTERCOM_JS)
     for script in (HOST_JS, ALARM_JS, MEMORY_JS + HOST_JS, MEMORY_JS + ALARM_JS)
 }
 HOST = """<!doctype html><html><head><meta charset="utf-8">
@@ -37,7 +43,18 @@ def binding(sid, doc, scope):
     return hmac.digest(sid.encode(), message.encode(), "sha256").hex()
 
 
-def shell(sid, doc, origin, report=False, *, user=None, control=False):
+def shell(
+    sid,
+    doc,
+    origin,
+    report=False,
+    *,
+    user=None,
+    control=False,
+    rooms=None,
+    labels=None,
+    epoch=None,
+):
     alarm = origin.startswith("https://") and any(
         row.get("control") and row.get("alarm")
         for row in doc["manifest"].get("entities", [])
@@ -56,6 +73,18 @@ def shell(sid, doc, origin, report=False, *, user=None, control=False):
         )
         tag = hashlib.sha256(repr(identity).encode()).hexdigest()
         scope = f' data-store="{tag}"'
+    mic = bool(
+        control
+        and user
+        and rooms
+        and labels
+        and epoch
+        and origin.startswith("https://")
+    )
+    if mic:
+        script = INTERCOM_JS + script
+        cfg = {"rooms": rooms, "labels": {k: labels[k] for k in rooms}, "epoch": epoch}
+        scope += f' data-intercom="{html.escape(json.dumps(cfg))}"'
     path = FRAME.format(key=doc["manifest"]["id"], tag=binding(sid, doc, "frame"))
     proof = binding(sid, doc, "socket")
     ws = origin.replace("http", "ws", 1)
@@ -69,6 +98,10 @@ def shell(sid, doc, origin, report=False, *, user=None, control=False):
         content_type="text/html",
         headers={"Content-Security-Policy": csp},
     )
+    if mic:
+        response.headers["Permissions-Policy"] = (
+            "camera=(), microphone=(self), geolocation=(), payment=()"
+        )
     response.enable_compression()
     return response
 

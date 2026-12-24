@@ -2,3 +2,9 @@ configuration:
   dashboards:
     name: Altdaten für das Update von 1.x
     description: Bei Neuinstallationen leer lassen. Die Basis-URL wird in der Wallpanel-Weboberfläche gepflegt. Vorhandene Zuordnungen werden einmalig übernommen.
+  intercom_url:
+    name: Lokaler Abruf für Durchsagen
+    description: Private IPv4-Adresse der App mit http und Port 9128 ohne abschließenden Schrägstrich. Leer lassen, um Durchsagen zu sperren. Nie öffentlich weiterleiten.
+  intercom_rooms:
+    name: Freigaben für Durchsagen
+    description: Pro Dashboard, HA-Benutzer-ID und Raum einen geprüften Player mit Abrufadresse eintragen. Erst nach Hör- und Gruppentest dauerhaft bestätigen. Anleitung unter docs/intercom.md.

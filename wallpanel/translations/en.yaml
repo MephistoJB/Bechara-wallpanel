@@ -2,3 +2,9 @@ configuration:
   dashboards:
     name: Legacy settings for the 1.x upgrade
     description: Leave empty on new installations. Configure the base URL in the Wallpanel web interface. Existing mappings are imported once.
+  intercom_url:
+    name: Local announcement delivery
+    description: Private IPv4 address of the app using http and port 9128 without a trailing slash. Leave empty to disable announcements. Never expose publicly.
+  intercom_rooms:
+    name: Announcement permissions
+    description: Configure one player and receiver per dashboard, HA user ID and room. Verify listening and group isolation before permanent approval. See docs/intercom.md.

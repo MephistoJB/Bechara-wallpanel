@@ -19,6 +19,7 @@ from PIL import Image
 
 from . import documentation, longpress, stream, todos
 from .auth import Auth, allowed, digest, reject_embedded_login, rpc
+from .intercom import Intercom
 from .isolation import FRAME, binding, frame_policy, shell
 from .storage import MB, ROOT, Store, archive, decode, optimize, require, unpack
 
@@ -114,8 +115,9 @@ def app(admin=False):
             )
             if frame and request.path.endswith((".woff", ".woff2", ".ttf", ".otf")):
                 h["Access-Control-Allow-Origin"] = "null"
-            h["Permissions-Policy"] = (
-                "camera=(), microphone=(), geolocation=(), payment=()"
+            h.setdefault(
+                "Permissions-Policy",
+                "camera=(), microphone=(), geolocation=(), payment=()",
             )
             h["Cross-Origin-Opener-Policy"] = "same-origin"
             h["X-Frame-Options"] = "SAMEORIGIN" if frame else "DENY"
@@ -163,6 +165,7 @@ class Server:
         self.admin = app(True)
         self.public = app()
         self.admin.router.add_route("*", "/{path:.*}", self.ingress)
+        self.intercom = Intercom(self, options)
         r = self.public.router
         r.add_get("/health", self.health)
         r.add_get("/callback", self.auth.callback)
@@ -457,6 +460,7 @@ class Server:
             return todos.form(sid, key, doc, request.query)
         if not path:
             self.grants[binding(sid, doc, "frame")] = sid, time.monotonic() + 90
+            rooms = self.intercom.rooms(key, s["user"], control)
             return shell(
                 sid,
                 doc,
@@ -464,6 +468,9 @@ class Server:
                 report=request.query.get("report") == "1",
                 user=s["user"],
                 control=control,
+                rooms=rooms,
+                labels=self.intercom.labels(key) if rooms else None,
+                epoch=self.intercom.epoch if rooms else None,
             )
         if path not in ("ws", "check"):
             raise web.HTTPNotFound()

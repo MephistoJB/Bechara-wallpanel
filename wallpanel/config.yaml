@@ -1,7 +1,7 @@
 name: Bechara Wallpanel
 description: Individuelle HTML-Dashboards mit Home-Assistant-Anmeldung und Echtzeitdaten
 slug: bechara_wallpanel
-version: "2.13.0"
+version: "2.14.0"
 url: https://github.com/MephistoJB/Bechara-wallpanel
 arch: [amd64, aarch64]
 startup: application
@@ -24,6 +24,8 @@ options:
   ha_url: http://homeassistant.local:8123
   allow_http: false
   session_days: 90
+  intercom_url: ""
+  intercom_rooms: []
   # One-time upgrade input for Supervisor installations running 1.x.
   dashboards: []
 schema:
@@ -34,3 +36,15 @@ schema:
   dashboards:
     - id: str
       origin: url
+  intercom_url: str?
+  intercom_rooms:
+    - dashboard: str
+      user: str
+      room: str
+      label: str
+      entity: str
+      platform: list(sonos|playbar|apple_tv)
+      volume: int(1,30)
+      receiver: str
+      verified: bool
+      test_until: int?

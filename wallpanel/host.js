@@ -49,6 +49,7 @@
   }
 
   function closed(code) {
+    if (window.voice) voice();
     if (alarm) alarm.reset();
     socket = null;
     online = false;
@@ -82,6 +83,7 @@
     clearTimeout(timer);
     try { socket = new WebSocket(url, proof); } catch (e) { return closed(1006); }
     socket.onmessage = function (e) {
+      if (window.voice) voice(e.data);
       if (!online) { online = true; delay = 1000; }
       if (alarm ? alarm.consume(e.data) : e.data.indexOf('alarm_prompt')!==-1) return;
       port.postMessage(e.data);
@@ -89,6 +91,7 @@
     socket.onclose = function (e) { closed(e.code); };
   }
   function pause() {
+    if (window.voice) voice();
     if (alarm) alarm.reset();
     paused = true;
     clearTimeout(timer);
