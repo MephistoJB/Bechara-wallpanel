@@ -1,3 +1,8 @@
+# 2.13.0
+
+- Die Aufbereitung „Verfügbarkeit“ liefert einen booleschen Wert über die bestehende Verbindung. Eine noch nie gedrückte Taste kann verfügbar sein, obwohl ihr letzter Betätigungszeitpunkt unbekannt ist. Fehlende und nicht verfügbare Entitäten liefern false.
+- Aktionsfreigaben bleiben separat. Die neue Aufbereitung übermittelt keine Attribute und ändert bestehende Zuordnungen nicht.
+
 # 2.12.0
 
 - Eine freigegebene Home-Connect-Ofenaktion kann die Heizart zusammen mit Solltemperatur und Dauer starten. Zielgerät, zulässige Programme und Wertebereiche werden pro Aktion festgelegt. Diese Aktion startet das Gerät unmittelbar.

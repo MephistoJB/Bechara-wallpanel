@@ -101,6 +101,7 @@ MONTHS = [
 CLOCK = "wallpanel.clock"
 TRANSFORMS = (
     "raw",
+    "available",
     "changed",
     notifications.MODE,
     "number",
@@ -241,6 +242,7 @@ def validate(manifest):
             )
             if row.get("read") and row.get("transform") not in (
                 "changed",
+                "available",
                 notifications.MODE,
             ):
                 readable.add(alias)
@@ -261,6 +263,8 @@ def validate(manifest):
                 check(mode in ("date", "time") and not attrs and not row.get("control"))
             if mode == "history":
                 check(not attrs and entity.startswith("sensor."))
+            if mode == "available":
+                check(row.get("read") and not attrs)
             if mode == "changed":
                 check(row.get("read") and not row.get("control") and not attrs)
             if (
@@ -459,9 +463,12 @@ def version(attrs):
 
 def project(row, item, zone):
     value = scalar(item.get("s"))
+    mode = row.get("transform", "raw")
+    if mode == "available":
+        # A button may have no last press ("unknown") and still be usable.
+        return value not in (None, "unavailable")
     if value in ("unknown", "unavailable", None):
         return None
-    mode = row.get("transform", "raw")
     if mode == "changed":
         stamp = item.get("lc")
         return (

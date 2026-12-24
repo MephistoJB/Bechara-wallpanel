@@ -191,6 +191,8 @@ async def test_edit_device_options(site):
             await page.get_by_role("button", name="ID manuell hinzufügen").click()
             await page.get_by_label("Steuern", exact=True).first.check()
             await page.get_by_role("button", name="+ Aktion", exact=True).first.click()
+        availability = page.get_by_label("Aufbereitung").first
+        await availability.select_option("available")
         for label, v in (("Min.", "-1.2"), ("Max.", "3.6"), ("Schrittweite", "0.2")):
             await page.get_by_label(label, exact=True).first.fill(v)
         options = page.get_by_label("Erlaubte HA-Optionen", exact=False)
@@ -200,6 +202,7 @@ async def test_edit_device_options(site):
         await page.reload()
         await edit()
         await expect(page.get_by_role("code").filter(has_text="press")).to_be_visible()
+        await expect(availability).to_have_value("available")
         await expect(options).to_have_value("off\nA B")
         await expect(page.get_by_label("Schrittweite", exact=True)).to_have_value("0.2")
         await browser.close()
@@ -262,4 +265,25 @@ def test_button_press_requires_live_entity_and_no_parameters():
             dict(msg, p={"entity_id": "button.other"}),
             actions,
             {entity: {"s": "unknown"}},
+        )
+
+
+def test_availability_is_only_a_readable_boolean():
+    row = {
+        "alias": "ready",
+        "entity": "sensor.room",
+        "read": True,
+        "transform": "available",
+    }
+    stream.validate({"entities": [row]})
+    for changes in ({"read": False}, {"attributes": ["temperature"]}):
+        with pytest.raises(ValueError):
+            stream.validate({"entities": [row | changes]})
+    # Aggregates operate on raw states. Never expose the source value through them.
+    with pytest.raises(ValueError):
+        stream.validate(
+            {
+                "entities": [row],
+                "aggregates": [{"alias": "leak", "sources": ["ready"], "op": "sum"}],
+            }
         )

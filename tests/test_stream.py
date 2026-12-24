@@ -29,6 +29,14 @@ SONOS = {
 }
 PANEL = {
     "entities": [
+        {
+            "alias": "canStart",
+            "entity": "button.start",
+            "read": True,
+            "control": True,
+            "transform": "available",
+            "actions": [{"id": "start", "service": "press"}],
+        },
         LAMP,
         {
             "alias": "air",
@@ -128,7 +136,7 @@ async def running():
         assert sub == {
             "type": "subscribe_entities",
             "id": 1,
-            "entity_ids": ["light.desk", "sensor.air"],
+            "entity_ids": ["button.start", "light.desk", "sensor.air"],
         }
         await ws.send_json({"type": "result", "id": 1, "success": True})
         await ws.send_json(
@@ -193,6 +201,7 @@ async def running():
                     "s": {
                         "lamp": {"state": "off", "brightness": 100},
                         "air": "20,5 °C",
+                        "canStart": False,
                         "any": "off",
                     },
                 }
@@ -201,6 +210,35 @@ async def running():
                 return ws, ha_ws
 
             yield connect, actions, sockets
+
+
+@pytest.mark.asyncio
+async def test_available_without_last_press():
+    stream.validate(PANEL)
+    async with running() as (connect, actions, _):
+        client, ha = await connect("admin")
+        async with client:
+            button = "button.start"
+            press = {"t": "action", "id": "start"}
+
+            async def check(event, available):
+                await ha.send_json({"type": "event", "id": 1, "event": event})
+                assert await client.receive_json() == {
+                    "t": "state",
+                    "s": {"canStart": available},
+                }
+
+            await check({"a": {button: {"s": "unknown"}}}, True)
+            await client.send_json(press)
+            assert (await client.receive_json())["ok"]
+            await check({"c": {button: {"+": {"s": "unavailable"}}}}, False)
+            await client.send_json(press)
+            assert (await client.receive_json())["error"] == "denied"
+            await check({"c": {button: {"+": {"s": "2026-01-01T00:00:00Z"}}}}, True)
+            await check({"r": [button]}, False)
+            await client.send_json(press)
+            assert (await client.receive_json())["error"] == "denied"
+            assert len(actions) == 1
 
 
 @pytest.mark.asyncio

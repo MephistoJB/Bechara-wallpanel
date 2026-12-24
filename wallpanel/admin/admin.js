@@ -455,7 +455,7 @@ const ovenBounds = {
   b_s_h_common_option_duration:['Dauer (Sekunden)',300,10800,300]
 };
 const weatherFeeds = {forecast:'3 Folgetage',forecast_daily:'Bis zu 7 Tage',forecast_hourly:'Bis zu 23 kommende Stunden'};
-const transforms = {raw:'Zustand',changed:'Letzter Zustandswechsel (ms)',temperature:'Temperatur',number:'Zahl',weather:'Wetter',
+const transforms = {raw:'Zustand',available:'Verfügbarkeit',changed:'Letzter Zustandswechsel (ms)',temperature:'Temperatur',number:'Zahl',weather:'Wetter',
   ...Object.fromEntries(Object.entries(weatherFeeds).map(([k,v])=>[k,'Direktabo · '+v])),
   todo:'Direktabo · Offene Aufgaben',calendar:'Kalender',media:'Medien',history:'Historie',time:'Uhrzeit',date:'Datum'};
 function entities() {
@@ -620,7 +620,13 @@ function entities() {
       }
       const forecast = Object.hasOwn(weatherFeeds,entry.transform);
       if (!entry.entity.startsWith('todo.') && entry.transform!=='todo') delete available.todo;
-      const mode = choose(available,entry.transform || 'raw',v => { set('transform')(v); draw(); });
+      const mode = choose(available,entry.transform || 'raw',v => {
+        if (v==='available') {
+          if (entry.attributes?.length && !confirm('Für die Verfügbarkeit alle ausgewählten Attribute entfernen?')) { draw(); return; }
+          Object.assign(entry,{read:true,attributes:[]});
+        }
+        set('transform')(v); draw();
+      });
       const fields = row(label('Entitäts-ID',entity),label('Alias',input(entry.alias,set('alias'))),label('Aufbereitung',mode));
       if (['number','temperature'].includes(entry.transform)) fields.append(label('Stellen',input(entry.digits??1,set('digits'),'number')));
       const isAlarm = entry.entity.startsWith('alarm_control_panel.');
@@ -630,7 +636,7 @@ function entities() {
         mode.disabled=true;
         read.querySelector('input').disabled=entry.control;
       }
-      if (needsRead && entry.control) read.querySelector('input').disabled=true;
+      if ((needsRead && entry.control) || entry.transform==='available') read.querySelector('input').disabled=true;
       if (isAlarm && entry.control) {
         read.querySelector('input').disabled = true;
         mode.disabled = true;
@@ -661,12 +667,13 @@ function entities() {
       })));
       card.replaceChildren(spread(title(current?.name || entry.entity),button('Entfernen',() => remove(m.entities,entry,card),'danger plain')),
         fields, flags);
-      if (!(isAlarm && entry.control) && entry.read && !inbox && entry.entity!=='wallpanel.clock' && !forecast && !['changed','history','todo'].includes(entry.transform)) {
+      if (!(isAlarm && entry.control) && entry.read && !inbox && entry.entity!=='wallpanel.clock' && !forecast && !['changed','available','history','todo'].includes(entry.transform)) {
         card.append(el('h3','','Attribute'),choices,row(attr,button('Ergänzen',() => {
           if (!attr.value) return;
           set('attributes')([...new Set([...(entry.attributes || []),attr.value])]); draw();
         })));
       } else if (entry.attributes?.length) card.append(choices);
+      if (entry.transform==='available') card.append(muted('Liefert true, wenn Home Assistant die Entität kennt und ihr Zustand nicht unavailable ist. Auch unknown gilt als verfügbar, etwa bei einer noch nie gedrückten Taste. Fehlende Entitäten liefern false.'));
       if (entry.transform==='changed') card.append(muted('Zeitpunkt des letzten Zustandswechsels in Unix-Millisekunden. Nur Lesen aktivieren und Attribute abwählen.'));
       if (inbox) card.append(muted('Bis zu 32 Mitteilungen inklusive Text aus dem HA-Konto des Benutzers. Für öffentlich einsehbare Anzeigen ungeeignet. Das Entfernen muss gesondert freigegeben werden und wirkt für alle Benutzer in HA.'));
       if (entry.control && entry.entity.startsWith('button.')) card.append(muted('Jeder Tastendruck löst die Aktion der gewählten Taste in Home Assistant aus.'));
