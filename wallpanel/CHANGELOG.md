@@ -1,3 +1,8 @@
+# 2.11.0
+
+- Einzelne Home-Assistant-Tasten lassen sich im Manifest mit Lesen, Steuern und der parameterlosen Aktion `press` freigeben. Ein fehlender Zeitpunkt des letzten Tastendrucks ist zulässig. Fehlende und nicht verfügbare Entitäten bleiben gesperrt.
+- Auswahllisten unterstützen die erste Wahl bei unbekannter aktueller Auswahl. Die angeforderte Option muss sowohl im Manifest als auch in der aktuellen Optionsliste von Home Assistant stehen.
+
 # 2.10.1
 
 - Medienquellen öffnen bereits besuchte Ordner schneller. Pro Verbindung bleiben höchstens acht Verzeichnisse mit insgesamt 512 Einträgen für maximal 60 Sekunden im Arbeitsspeicher des Add-ons. Erneutes Öffnen verlängert die Frist nicht.

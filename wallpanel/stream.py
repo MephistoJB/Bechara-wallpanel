@@ -52,6 +52,7 @@ SERVICES = {
         "set_cover_position": {"position": (0, 100)},
     },
     "climate": {"set_temperature": {"temperature": (5, 35)}},
+    "button": {"press": {}},
     "number": {"set_value": {"value": None}},
     "select": {"select_option": {"option": None}},
 }
@@ -281,6 +282,8 @@ def validate(manifest):
                 actions.add(key)
                 service = action["service"]
                 check(service in allowed)
+                if service == "press":
+                    check(row.get("read"))
                 params = action.get("params", {})
                 check(isinstance(params, dict))
                 limits = allowed[service]
@@ -342,10 +345,16 @@ def command(message, actions, states=None):
     params = message.get("p", {})
     limits = action.get("params", {})
     check(isinstance(params, dict) and params.keys() == limits.keys())
+    if action["service"] == "press":
+        # A button with no previous press can legitimately have state "unknown".
+        check((states or {}).get(entity, {}).get("s") not in (None, "unavailable"))
     for name, value in params.items():
         if name in ("option", "value"):
             item = (states or {}).get(entity, {})
-            check(item.get("s") not in (None, "unknown", "unavailable"))
+            check(item.get("s") not in (None, "unavailable"))
+            # An unselected select may still expose its valid live options.
+            if name != "option":
+                check(item.get("s") != "unknown")
             attrs = item.get("a", {})
             if name == "option":
                 check(

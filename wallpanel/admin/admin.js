@@ -445,7 +445,7 @@ function assets(shared) {
 const toggles = ['toggle','turn_on','turn_off'];
 const services = {
   switch:toggles,fan:toggles,input_boolean:toggles,light:toggles,
-  number:['set_value'],select:['select_option'],
+  number:['set_value'],select:['select_option'],button:['press'],
   climate:['set_temperature'],cover:['open_cover','close_cover','stop_cover','set_cover_position'],
   media_player:['media_play_pause','media_play','media_pause','media_next_track','media_previous_track','volume_up','volume_down','volume_set']
 };
@@ -593,7 +593,7 @@ function entities() {
       const fields = row(label('Entitäts-ID',entity),label('Alias',input(entry.alias,set('alias'))),label('Aufbereitung',mode));
       if (['number','temperature'].includes(entry.transform)) fields.append(label('Stellen',input(entry.digits??1,set('digits'),'number')));
       const isAlarm = entry.entity.startsWith('alarm_control_panel.');
-      const needsRead = /^(number|select)\./.test(entry.entity);
+      const needsRead = /^(number|select|button)\./.test(entry.entity);
       const read = check('Lesen',entry.read,set('read'));
       if (inbox) {
         mode.disabled=true;
@@ -638,7 +638,8 @@ function entities() {
       } else if (entry.attributes?.length) card.append(choices);
       if (entry.transform==='changed') card.append(muted('Zeitpunkt des letzten Zustandswechsels in Unix-Millisekunden. Nur Lesen aktivieren und Attribute abwählen.'));
       if (inbox) card.append(muted('Bis zu 32 Mitteilungen inklusive Text aus dem HA-Konto des Benutzers. Für öffentlich einsehbare Anzeigen ungeeignet. Das Entfernen muss gesondert freigegeben werden und wirkt für alle Benutzer in HA.'));
-      if (entry.control && needsRead) card.append(muted('Werte und Optionen müssen sowohl hier als auch aktuell in Home Assistant erlaubt sein.'));
+      if (entry.control && entry.entity.startsWith('button.')) card.append(muted('Jeder Tastendruck löst die Aktion der gewählten Taste in Home Assistant aus.'));
+      else if (entry.control && needsRead) card.append(muted('Werte und Optionen müssen sowohl hier als auch aktuell in Home Assistant erlaubt sein.'));
       if (forecast || entry.transform==='todo') {
         const info = forecast ? 'Wetterentität (weather.*) · '+weatherFeeds[entry.transform]+'.' : 'Aufgabenliste (todo.*) für bis zu zehn offene Titel.';
         card.append(el('p','',info+' Nur Lesen aktivieren und Attribute abwählen.'));

@@ -184,7 +184,7 @@ async def test_edit_device_options(site):
             await page.get_by_role("button", name="Entitäten & Aktionen").click()
 
         await edit()
-        for key in ("number.offset", "select.profile"):
+        for key in ("number.offset", "select.profile", "button.test"):
             await page.get_by_placeholder("ID, Name, Gerät, Bereich oder Domain").fill(
                 key
             )
@@ -199,6 +199,67 @@ async def test_edit_device_options(site):
         await page.get_by_text("Gespeichert", exact=True).wait_for()
         await page.reload()
         await edit()
+        await expect(page.get_by_role("code").filter(has_text="press")).to_be_visible()
         await expect(options).to_have_value("off\nA B")
         await expect(page.get_by_label("Schrittweite", exact=True)).to_have_value("0.2")
         await browser.close()
+
+
+def test_initial_select_without_current_choice():
+    value = "a" * 53
+    row = mode([value])
+    state = {"s": "unknown", "a": {"options": [value, "other"]}}
+    assert send(row, value, state)["service_data"] == {"option": value}
+    for invalid in [
+        dict(state, s=None),
+        {"s": "unknown"},
+        SELECT,
+        dict(state, s="unavailable"),
+    ]:
+        with pytest.raises(ValueError):
+            send(row, value, invalid)
+    with pytest.raises(ValueError):
+        send(row, "other", state)
+    with pytest.raises(ValueError):
+        send(SETTINGS, 0.2, dict(NUMBER, s="unknown"))
+
+
+def test_button_press_requires_live_entity_and_no_parameters():
+    entity = "button.test"
+    action = {"id": "testPress", "service": "press"}
+    row = {
+        "alias": "testButton",
+        "entity": entity,
+        "read": True,
+        "control": True,
+        "actions": [action],
+    }
+    stream.validate({"entities": [row]})
+    for invalid in [
+        dict(row, read=False),
+        dict(row, control=False),
+        dict(row, entity="input_button.test"),
+        dict(row, actions=[dict(action, service="toggle")]),
+        dict(row, actions=[dict(action, params={"value": [0, 1, 1]})]),
+    ]:
+        with pytest.raises(ValueError):
+            stream.validate({"entities": [invalid]})
+    actions = {"testPress": (entity, action)}
+    msg = {"t": "action", "id": "testPress"}
+    for state in ("unknown", "2026-01-01T12:00:00+00:00"):
+        assert stream.command(msg, actions, {entity: {"s": state}}) == {
+            "type": "call_service",
+            "domain": "button",
+            "service": "press",
+            "target": {"entity_id": entity},
+            "service_data": {},
+        }
+    for states in ({}, {entity: {"s": "unavailable"}}):
+        with pytest.raises(ValueError):
+            stream.command(msg, actions, states)
+    with pytest.raises(ValueError):
+        stream.command(
+            dict(msg, p={"entity_id": "button.other"}),
+            actions,
+            {entity: {"s": "unknown"}},
+        )
