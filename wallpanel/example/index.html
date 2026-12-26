@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zuhause</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3 21 10V21H15V14H9V21H3Z"/></svg>Zuhause</h1>
+  <span id="feedback" role="alert"></span>
+  <button id="connection" aria-live="polite">Verbinde …</button>
+</header>
+<main>
+  <div class="column">
+    <section class="hero">
+      <svg viewBox="0 0 600 360" preserveAspectRatio="none" aria-hidden="true">
+        <path fill="#f3d9ac" d="M0 130Q180 80 310 140T600 90V360H0Z"/>
+        <circle cx="460" cy="132" r="67" fill="#f6a05d"/>
+        <path fill="#dda784" d="M0 300Q145 205 258 238C331 260 453 128 600 165V360H0Z"/>
+        <path fill="#af7154" d="M0 295C224 182 399 368 600 204V360H0Z"/>
+        <path fill="#774936" d="M0 349Q104 275 254 310T600 266V360H0Z"/>
+      </svg>
+      <time id="time">–:–</time>
+      <div id="date">–</div>
+      <div id="weather">–</div>
+    </section>
+    <div class="pair">
+      <section class="climate">
+        <h2>Raumklima</h2>
+        <strong id="temp">–</strong>
+        <div><span id="humidity">–</span> Luftfeuchte</div>
+      </section>
+      <button id="light" disabled aria-label="Wohnzimmerlicht">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17C9 13 5 13 5 9a7 7 0 1 1 14 0c0 4-4 4-4 8ZM10 21h4"/></svg>
+        <span>Licht</span><strong id="lightState">–</strong>
+      </button>
+    </div>
+  </div>
+  <div class="column">
+    <section class="home">
+      <h2>Hausstatus</h2>
+      <div class="row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3H20V20H4ZM12 3V20M2 21H22"/></svg>Fenster<span id="window">–</span></div>
+      <div class="row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V3H19V21M3 21H21M9 12H10"/></svg>Haustür<span id="door">–</span></div>
+      <div class="row"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21V19a8 5 0 0 1 16 0V21"/></svg>Anwesenheit<span id="person">–</span></div>
+    </section>
+    <section class="media">
+      <div class="track">
+        <div class="art"><img id="cover" alt="" hidden></div>
+        <div class="meta"><h2>Sonos · Wohnzimmer</h2><strong id="title">–</strong><span id="artist">–</span></div>
+      </div>
+      <div class="controls">
+        <button id="previous" disabled aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M5 4V20M19 5V19L8 12Z"/></svg></button>
+        <button id="play" disabled aria-label="Wiedergabe"><svg viewBox="0 0 24 24"><path id="playIcon" d="M7 4L20 12 7 20Z"/></svg></button>
+        <button id="next" disabled aria-label="Weiter"><svg viewBox="0 0 24 24"><path d="M19 4V20M5 5V19L16 12Z"/></svg></button>
+        <svg class="speaker" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9H7L12 4V20L7 15H3ZM16 8Q20 12 16 16M19 5Q26 12 19 19"/></svg>
+        <input id="volume" disabled type="range" min="0" max="1" step="0.01" value="0" aria-label="Lautstärke">
+      </div>
+    </section>
+  </div>
+</main>
+<script src="/client.js"></script>
+<script src="dashboard.js"></script>
+</body>
+</html>

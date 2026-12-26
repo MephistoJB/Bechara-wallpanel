@@ -1,0 +1,29 @@
+{
+  "id": "fire",
+  "name": "Zuhause",
+  "description": "Referenz für das Fire HD 8 im Querformat. Beispielentitäten vor Ort zuordnen.",
+  "width": 1280, "height": 800,
+  "timezone": "Europe/Berlin",
+  "access": "admins", "users": {},
+  "entities": [
+    {"alias":"time","entity":"wallpanel.clock","transform":"time","read":true},
+    {"alias":"date","entity":"wallpanel.clock","transform":"date","read":true},
+    {"alias":"weather","entity":"weather.forecast_home","transform":"weather","read":true,"attributes":["temperature"]},
+    {"alias":"temp","entity":"sensor.eg_wz_temperatur","transform":"temperature","read":true},
+    {"alias":"humidity","entity":"sensor.eg_wz_luftfeuchtigkeit","transform":"number","digits":0,"read":true},
+    {"alias":"window","entity":"binary_sensor.eg_wz_fenster","read":true},
+    {"alias":"door","entity":"binary_sensor.eg_fl_haustur","read":true},
+    {"alias":"person","entity":"person.beispiel","read":true},
+    {"alias":"light","entity":"light.eg_wz_licht","read":true,"control":true,"actions":[
+      {"id":"light_toggle","service":"toggle","params":{}}
+    ]},
+    {"alias":"sonos","entity":"media_player.eg_wz_sonos","read":true,"control":true,"transform":"media",
+      "attributes":["media_title","media_artist","volume_level","cover_version"],
+      "actions":[
+        {"id":"previous","service":"media_previous_track","params":{}},
+        {"id":"play","service":"media_play_pause","params":{}},
+        {"id":"next","service":"media_next_track","params":{}},
+        {"id":"volume","service":"volume_set","params":{"volume_level":[0,1]}}
+      ]}
+  ]
+}
