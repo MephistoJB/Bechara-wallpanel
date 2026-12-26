@@ -1,3 +1,7 @@
+# 3.0.2
+
+- Optionaler, zeitlich begrenzter Intercom-Einzeltest mit höchstens 10 % Lautstärke. Die normale Testfrist bleibt unverändert.
+
 # 3.0.1
 
 - Die Installation enthält nur die App und ihre Ersteinrichtung. Gespeicherte Anzeigen bleiben erhalten.

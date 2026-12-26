@@ -44,6 +44,7 @@ class Room:
     receiver: str
     verified: bool
     test_until: int = 0
+    extended_trial: bool = False
 
 
 def load(options):
@@ -55,7 +56,9 @@ def load(options):
     if not match or not local(match[1]):
         raise ValueError
     rooms = []
-    for row in options.get("intercom_rooms", []):
+    rows = options.get("intercom_rooms", [])
+    now = time.time()
+    for row in rows:
         r = Room(**row)
         if not (
             re.fullmatch(r"[a-z][a-z0-9_]{0,31}", r.room)
@@ -68,12 +71,17 @@ def load(options):
             and 1 <= r.volume <= 30
             and type(r.verified) is bool
             and type(r.test_until) is int
+            and type(r.extended_trial) is bool
             and local(r.receiver)
         ):
             raise ValueError
-        if not r.verified and not (
-            r.volume <= 15 and time.time() < r.test_until <= time.time() + 900
-        ):
+        # An extended trial is exclusive, quieter and never a permanent grant.
+        if r.extended_trial:
+            if len(rows) != 1 or r.verified or r.volume > 10:
+                raise ValueError
+            if not now < r.test_until <= now + 14 * 3600:
+                continue
+        elif not r.verified and not (r.volume <= 15 and now < r.test_until <= now + 900):
             continue
         for other in rooms:
             if other.dashboard == r.dashboard and (
