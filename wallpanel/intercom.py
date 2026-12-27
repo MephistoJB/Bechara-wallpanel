@@ -81,7 +81,9 @@ def load(options):
                 raise ValueError
             if not now < r.test_until <= now + 14 * 3600:
                 continue
-        elif not r.verified and not (r.volume <= 15 and now < r.test_until <= now + 900):
+        elif not r.verified and not (
+            r.volume <= 15 and now < r.test_until <= now + 900
+        ):
             continue
         for other in rooms:
             if other.dashboard == r.dashboard and (
@@ -111,7 +113,7 @@ def load(options):
     return url, tuple(rooms)
 
 
-async def convert(data):
+async def convert(data, gain=True, boost=8):
     """Decode a single WebM Opus audio stream into bounded mono PCM in a child."""
     if (
         not data.startswith(b"\x1aE\xdf\xa3")
@@ -125,6 +127,12 @@ async def convert(data):
         if os.getuid() == 0:
             kwargs.update(user=65534, group=65534, extra_groups=[])
     # No inherited HA credentials, other protocols, file names or diagnostic logs.
+    makeup = 2.5 if boost == 8 else 10 ** (boost / 20)
+    compressor = (
+        f"acompressor=threshold=0.16:ratio=4:attack=5:release=180:makeup={makeup},"
+        if gain
+        else ""
+    )
     proc = await asyncio.create_subprocess_exec(
         *command,
         "ffmpeg",
@@ -156,7 +164,7 @@ async def convert(data):
         # Gain below the speech threshold, compression above it and a
         # look-ahead peak ceiling. Keep the original duration and mono layout.
         "asetpts=N/SR/TB,highpass=f=85,"
-        "acompressor=threshold=0.16:ratio=4:attack=5:release=180:makeup=2.5,"
+        f"{compressor}"
         "alimiter=limit=0.89:attack=5:release=60:level=false:latency=true",
         "-t",
         "20.1",
@@ -236,6 +244,9 @@ class Intercom:
             self.url, self.targets = load(options)
         except (ValueError, TypeError, AttributeError):
             self.url, self.targets = "", ()
+        from .intercom_admin import Management
+
+        self.management = Management(self)
         server.public.router.add_post("/dashboard/{key}/intercom", self.upload)
         server.public.router.add_get("/intercom/{token}.wav", self.fetch)
         server.public.on_cleanup.append(self.cleanup)
@@ -259,8 +270,9 @@ class Intercom:
     def labels(self, key):
         return {r.room: r.label for r in self.targets if r.dashboard == key}
 
-    def rooms(self, key, user, control):
-        if not control or not self.targets:
+    def rooms(self, key, user, control, *, potential=False):
+        targets = self.management.original if potential else self.targets
+        if not control or not targets:
             return {}
         manifest = self.server.store.docs[key]["manifest"]
         aliases = {
@@ -270,7 +282,7 @@ class Intercom:
         }
         return {
             r.room: aliases[r.entity]
-            for r in self.targets
+            for r in targets
             if r.dashboard == key
             and r.user == user
             and r.entity in aliases
@@ -346,7 +358,10 @@ class Intercom:
             for r in self.targets
             if r.user == session["user"] and r.dashboard == key and r.room in names
         }
-        if len(targets) > 1 and not all(r.verified for r in targets.values()):
+        if len(targets) > 1 and (
+            not self.management.settings["multi"]
+            or not all(r.verified for r in targets.values())
+        ):
             raise web.HTTPForbidden()
         if nonce in self.seen:
             raise web.HTTPConflict()
@@ -360,7 +375,11 @@ class Intercom:
         try:
             async with asyncio.timeout(4):
                 data = await request.content.readexactly(request.content_length)
-            audio = await convert(data)
+            settings = self.management.settings
+            if settings["gain"] and settings["boost"] == 8:
+                audio = await convert(data)
+            else:
+                audio = await convert(data, settings["gain"], settings["boost"])
             if nonce in self.seen:
                 raise web.HTTPConflict()
             self.seen.add(nonce)
@@ -370,6 +389,7 @@ class Intercom:
                     s, d, c = await auth.ensure(sid, key, origin)
                 return (
                     s is session
+                    and h["X-Intercom-Epoch"] == self.epoch
                     and d is doc
                     and room.room in self.rooms(key, s["user"], c)
                     and request.transport is not None
@@ -379,6 +399,8 @@ class Intercom:
             results = await asyncio.gather(
                 *(self.send(r, audio, session, allowed) for r in targets.values())
             )
+            for room, result in zip(targets.values(), results):
+                self.management.record(room, doc["manifest"].get("name", key), result)
             return web.json_response({"results": dict(zip(targets, results))})
         finally:
             self.active.discard(sid)
@@ -389,9 +411,12 @@ class Intercom:
         self.busy.add(room.entity)
         sent = handed = False
         try:
-            api = self.server.auth.ha + "/api/"
+            if session is None:
+                api, token = "http://supervisor/core/api/", self.server.supervisor
+            else:
+                api, token = self.server.auth.ha + "/api/", session["access_token"]
             http = self.server.http
-            headers = {"Authorization": "Bearer " + session["access_token"]}
+            headers = {"Authorization": "Bearer " + token}
             async with http.get(
                 api + "states/" + room.entity,
                 headers=headers,

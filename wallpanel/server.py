@@ -273,7 +273,11 @@ class Server:
         tasks = todos.ROUTE.fullmatch(path)
         if request.method == "POST":
             if (
-                (path not in ("api", library.ROUTE) and not notes and not tasks)
+                (
+                    path not in ("api", library.ROUTE, "api/intercom")
+                    and not notes
+                    and not tasks
+                )
                 or request.headers.get("X-Wallpanel") != "1"
                 or request.content_type != "application/json"
             ):
@@ -284,6 +288,8 @@ class Server:
             users = await self.users(api)
             if not users.get(uid, {}).get("admin"):
                 raise web.HTTPForbidden()
+            if path == "api/intercom":
+                return await self.intercom.management.handle(request, api)
             if path == "api/catalog":
                 return await self.catalog(api, users)
         if path == library.ROUTE:
@@ -514,7 +520,6 @@ class Server:
             return todos.form(sid, key, doc, request.query)
         if not path:
             self.grants[binding(sid, doc, "frame")] = sid, time.monotonic() + 90
-            rooms = self.intercom.rooms(key, s["user"], control)
             return shell(
                 sid,
                 doc,
@@ -522,9 +527,9 @@ class Server:
                 report=request.query.get("report") == "1",
                 user=s["user"],
                 control=control,
-                rooms=rooms,
-                labels=self.intercom.labels(key) if rooms else None,
-                epoch=self.intercom.epoch if rooms else None,
+                voice_config=self.intercom.management.config(
+                    key, s["user"], control, origin
+                ),
             )
         if path not in ("ws", "check"):
             raise web.HTTPNotFound()
@@ -576,6 +581,13 @@ class Server:
             if not valid():
                 await ws.close(code=4403)
             else:
+                if (
+                    request.query_string == "voice=1"
+                    and control
+                    and origin.startswith("https://")
+                ):
+                    ws["voice_setup"] = (key, s["user"], control, origin, valid)
+                    await self.intercom.management.push(ws)
                 await stream.serve(
                     ws,
                     self.http,

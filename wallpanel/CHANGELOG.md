@@ -1,3 +1,8 @@
+# 3.0.4
+
+- Intercom im geschützten Verwaltungsbereich mit Freigaben pro Dashboard, Lautstärke, Mehrfachauswahl und Abbruchfrist.
+- Einstellbare Sprachanhebung, Diagnose und einzeln bestätigter Testton. Änderungen erreichen verbundene Hosts ohne Neustart.
+
 # 3.0.3
 
 - Leise Sprache wird beim Umwandeln angehoben, laute Spitzen werden begrenzt.

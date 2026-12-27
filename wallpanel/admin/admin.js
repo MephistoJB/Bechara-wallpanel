@@ -141,7 +141,7 @@ async function refresh() {
     throw error;
   }
 }
-const pages = {boards:'Dashboards',components:'Komponenten',shared:'Gemeinsame Assets',diagnostics:'Diagnose'};
+const pages = {boards:'Dashboards',components:'Komponenten',shared:'Gemeinsame Assets',intercom:'Intercom',diagnostics:'Diagnose'};
 function navigation(key) {
   $('nav').replaceChildren(...Object.entries(pages).map(([id,name]) =>
     button(name, () => visit(id), id === key ? 'active' : '')));
@@ -158,6 +158,7 @@ async function visit(key='boards', force=false) {
   if (key === 'boards') boards();
   if (key === 'components') await components();
   if (key === 'shared') assets(true);
+  if (key === 'intercom') await intercomSettings();
   if (key === 'diagnostics') await diagnostics();
 }
 async function mutate(op, payload, key='boards') {
@@ -952,3 +953,166 @@ window.addEventListener('beforeunload',event=>{
 });
 navigation('boards');
 run(()=>visit());
+
+// Ingress only. Keep the draft across tabs, but never send it with a sound test.
+async function intercomSettings() {
+  let data = await api('/intercom'), tab = 0;
+  const tests = [];
+  const discard = button('Verwerfen', reload);
+  const save = button('✓  Änderungen übernehmen', async () => {
+    const {revision, rooms, multi, delay, gain, boost} = data;
+    await replace({op:'save',revision,multi,delay,gain,boost,
+      rooms:rooms.map(({id,volume,boards}) => ({id,volume,boards}))});
+    notify('Änderungen übernommen. Die neuen Einstellungen sind sofort wirksam.');
+  }, 'primary');
+  heading.replaceChildren(spread(el('div','ic-intro',el('h1','','Intercom'),
+    muted('Lege fest, welche Räume die Tablets erreichen dürfen.')),row(discard,save)));
+
+  async function replace(payload) {
+    workspace.inert = true;
+    try {
+      data = await api('/intercom',payload);
+      dirty = false;
+      render();
+    } finally { workspace.inert = false; }
+  }
+  async function reload() {
+    if (abandon()) await replace();
+  }
+  function controls() {
+    discard.disabled = save.disabled = !dirty;
+    for (const [btn,room] of tests) {
+      btn.disabled = dirty || !room.available || !room.boards.length;
+      btn.title = dirty ? 'Bitte zuerst Änderungen übernehmen oder verwerfen.' :
+        !room.available ? room.reason || 'Nicht erreichbar' :
+        !room.boards.length ? 'Keine Freigabe' : 'Testton abspielen';
+    }
+  }
+  function edit() {
+    changed();
+    controls();
+  }
+  function toggle(name, checked, update) {
+    const node = el('input','ic-switch');
+    node.type = 'checkbox';
+    node.setAttribute('role','switch');
+    node.setAttribute('aria-label',name);
+    node.checked = checked;
+    node.onchange = () => { update(node.checked); edit(); };
+    return node;
+  }
+  function slider(name, value, max, unit, update) {
+    const node = el('input','ic-slider');
+    const result = el('output','');
+    Object.assign(node,{type:'range',min:1,max,value});
+    node.setAttribute('aria-label',name);
+    function paint() {
+      result.textContent = node.value+' '+unit;
+      node.setAttribute('aria-valuetext',result.textContent);
+      node.style.setProperty('--fill',100*(node.valueAsNumber-1)/(max-1)+'%');
+    }
+    node.oninput = () => { paint(); update(node.valueAsNumber); edit(); };
+    paint();
+    return el('div','ic-level',node,result);
+  }
+  function icon(path) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 24 24');
+    svg.setAttribute('aria-hidden','true');
+    const line = document.createElementNS(svg.namespaceURI,'path');
+    line.setAttribute('d',path);
+    svg.append(line);
+    return svg;
+  }
+  function speaker(room) {
+    const type = /playbar|beam|arc/i.test(room.model) ? 'bar' : /roam/i.test(room.model) ? 'roam' :
+      /one/i.test(room.model) ? 'one' : 'era';
+    const dot = el('span','ic-dot'+(room.available ? '' : ' offline'));
+    dot.title = room.available ? 'Erreichbar' : room.reason || 'Nicht erreichbar';
+    return el('div','ic-room',el('div','ic-product',el('span',type)),
+      el('div','',el('strong','',dot,room.label),muted(room.model),
+        room.available ? null : el('small','danger',dot.title)));
+  }
+  function permit(room,board) {
+    if (!room.eligible.includes(board.id)) return muted('Nicht freigebbar');
+    return toggle(board.name+' → '+room.label,room.boards.includes(board.id),on => {
+      room.boards = on ? [...room.boards,board.id] : room.boards.filter(id => id !== board.id);
+    });
+  }
+  function test(room) {
+    const btn = button(icon('M7 4L20 12L7 20Z'), async () => {
+      if (dirty || !confirm('Kurzen Testton in „'+room.label+'“ mit '+room.volume+' % abspielen?')) return;
+      const result = await api('/intercom',{op:'test',revision:data.revision,id:room.id});
+      notify(result.status);
+    },'ic-test');
+    btn.setAttribute('aria-label','Testton '+room.label);
+    tests.push([btn,room]);
+    return btn;
+  }
+  function receivers() {
+    const count = data.rooms.filter(r => r.available).length;
+    const heads = ['Empfänger','Durchsagelautstärke',
+      ...data.boards.map(b => [b.profile,b.name].filter(Boolean).join(' · ')),'Test'];
+    const list = table(heads,data.rooms.map(r => [speaker(r),
+      slider('Durchsagelautstärke '+r.label,r.volume,30,'%',v => r.volume=v),
+      ...data.boards.map(b => permit(r,b)),test(r)]));
+    for (const line of list.querySelectorAll('tbody tr')) {
+      Array.from(line.cells).forEach((cell,i) => cell.dataset.label = heads[i]);
+    }
+    return el('section','panel ic-table',spread(title('Sonos-Lautsprecher'),
+      badge(count+' erreichbar',count ? 'good' : 'warn')),list);
+  }
+  function multiple() {
+    const delay = choose({1:'1 Sekunde',2:'2 Sekunden',3:'3 Sekunden',4:'4 Sekunden',5:'5 Sekunden'},
+      data.delay,v => { data.delay=Number(v); edit(); });
+    delay.setAttribute('aria-label','Abbruchfrist');
+    return panel(spread(row(icon('M3 9H6L11 5V19L6 15H3ZM15 8Q19 12 15 16M18 5Q25 12 18 19'),
+      title('Mehrfachdurchsagen')),toggle('Mehrfachdurchsagen',data.multi,v => data.multi=v)),
+      muted('Mehrere Räume gleichzeitig ansprechen.'),spread('Abbruchfrist',delay));
+  }
+  function quality(detail) {
+    const level = slider('Maximale Sprachanhebung',data.boost,12,'dB',v => data.boost=v);
+    const wave = el('div','ic-wave');
+    wave.setAttribute('aria-hidden','true');
+    for (const h of [2,3,7,10,6,9,13,22,16,10,5,8,7,12,22,28,21,14,9,6,11,15,12,7,4,5,9,17,14,10,8,5,3,4,6,9,6,4,3,2]) {
+      const bar = el('i','');
+      bar.style.height = h+'px';
+      wave.append(bar);
+    }
+    function gain(on) {
+      data.gain = on;
+      wave.classList.toggle('inactive',!on);
+      level.firstChild.disabled = !on;
+    }
+    gain(data.gain);
+    return panel(spread(row(icon('M2 10V14M6 6V18M10 2V22M14 8V16M18 5V19M22 10V14'),
+      title('Automatische Sprachanhebung')),toggle('Automatische Sprachanhebung',data.gain,gain)),
+      muted('Leise Sprache anheben und laute Spitzen begrenzen.'),wave,
+      detail ? spread('Maximale Anhebung',level) : null,
+      muted('ⓘ  Die normale Musiklautstärke bleibt unverändert.'));
+  }
+  function diagnosis() {
+    return stack(panel(spread(title('Tablets'),button('Aktualisieren',reload)),
+      table(['Dashboard','Geräteprofil','Verbindungen'],data.boards.map(b =>
+        [b.name,b.profile,badge(String(b.online),b.online ? 'good' : 'warn')]))),
+      panel(title('Lautsprecher'),table(['Empfänger','Modell','Status','Freigegeben für'],
+        data.rooms.map(r => [r.label,r.model,r.available ? 'Erreichbar' : r.reason || 'Nicht erreichbar',
+          data.boards.filter(b => r.boards.includes(b.id)).map(b => b.name).join(', ') || '–']))),
+      panel(title('Letzte Ereignisse'),table(['Zeit','Dashboard','Empfänger','Ergebnis'],
+        data.events.map(e => [date(e.time),e.board,e.room,e.status]))));
+  }
+  function render() {
+    tests.length = 0;
+    tabs.replaceChildren(...['Räume & Freigaben','Sprachqualität','Diagnose'].map((name,i) =>
+      button(name,() => { tab = i; render(); },i === tab ? 'active' : '')));
+    const view = tab === 0 ? stack(receivers(),el('div','grid ic-options',multiple(),quality(false))) :
+      tab === 1 ? stack(quality(true),panel(title('Durchsagelautstärke'),
+        muted('Die Lautstärke für jeden Raum lässt sich unter „Räume & Freigaben“ von 1 bis 30 % einstellen.'),
+        ...data.rooms.map(r => spread(r.label,slider('Durchsagelautstärke '+r.label,r.volume,30,'%',v => r.volume=v))))) :
+      diagnosis();
+    view.classList.add('ic');
+    workspace.replaceChildren(view);
+    controls();
+  }
+  render();
+}

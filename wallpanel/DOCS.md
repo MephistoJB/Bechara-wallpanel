@@ -84,3 +84,11 @@ Die isolierte Anzeige wählt Ziele. Nur der vertrauenswürdige HTTPS-Host darf n
 ### Durchsagen ab 3.0.3
 
 Der erste Druck nach Neuladen prüft nur das Mikrofon. Nach der Freigabe erneut gedrückt halten. Ein echter Fokusverlust während der Aufnahme verwirft diese weiterhin. Der Server hebt leise Passagen um bis zu rund 8 dB an und begrenzt Spitzen. Die Lautstärke der Durchsage ist pro Ziel einstellbar. Für mehrere freigegebene Ziele werden getrennte Aufträge parallel versendet. Es gibt keine Änderung der Lautsprechergruppen und keine Garantie für synchrone Wiedergabe. Bei bestätigter Sonos-Übergabe bleibt das Ziel für die Dauer der Aufnahme plus eine Sekunde reserviert, sonst vorsichtshalber bis zum Ende der 32 Sekunden Abruffrist.
+
+### Intercom verwalten ab 3.0.4
+
+Nach dem Update bereits geöffnete Anzeigen einmal neu laden. Unter Intercom die bestätigten Sonos-Ziele pro Dashboard auswählen und die Durchsagelautstärke (1–30 %) einstellen. Mehrfachauswahl und Abbruchfrist (1–5 Sekunden) gelten für alle Anzeigen. Unter Sprachqualität lässt sich die automatische Anhebung deaktivieren oder zwischen 1 und 12 dB einstellen. Standard sind 8 dB. Hochpass und Spitzenbegrenzung bleiben aktiv.
+
+„Änderungen übernehmen“ speichert in der App-Datenbank. Verbundene Hosts erhalten die Einstellungen über die bestehende Verbindung, getrennte beim Wiederverbinden. Offene Aufnahmen können verworfen werden. Bereits gestartete Wiedergabe lässt sich damit nicht zurückrufen. Bei konkurrierenden Änderungen neu laden und die Auswahl erneut prüfen. Neue Geräte und Benutzer erfordern weiterhin die geprüfte Grundkonfiguration der App. Nach deren Änderung die Auswahl erneut prüfen.
+
+Diagnose bei Bedarf aktualisieren. Die letzten 40 Übergabeergebnisse liegen ohne Audio im Arbeitsspeicher. Ein bestätigter Testton spielt einen kurzen Ton auf genau einem freigegebenen Gerät. Ein erfolgreicher Abruf bestätigt keine hörbare Wiedergabe. Bei unbekanntem Gruppenstatus, Stummschaltung oder Gruppierung bleibt der Versand gesperrt.

@@ -14,6 +14,20 @@ var voice = (function () {
     data.phase = phase;
     port.postMessage(data);
   }
+  function announce() {
+    emit('rooms', {rooms:cfg.rooms, multi:cfg.multi !== false, delay:cfg.delay || 2});
+  }
+  function configure(next) {
+    var keys = Object.keys(cfg.rooms);
+    if (cfg.epoch === next.epoch && (cfg.multi !== false) === next.multi &&
+        (cfg.delay || 2) === next.delay && keys.length === Object.keys(next.rooms).length &&
+        keys.every(function (k) {
+          return cfg.rooms[k] === next.rooms[k] && cfg.labels[k] === next.labels[k];
+        })) return;
+    cancel();
+    cfg = next;
+    announce();
+  }
   function stop(stream) {
     if (stream) stream.getTracks().forEach(function (track) {
       track.onended = track.onmute = null;
@@ -88,11 +102,11 @@ var voice = (function () {
     if (!a.released || !a.size || !permitted() || Date.now() - a.released > 1500)
       return fail('Aufnahme verworfen');
     clearTimeout(a.timer);
-    var delay = a.group ? 2000 : 0;
+    var delay = a.group ? (cfg.delay || 2) * 1000 : 0;
     a.deadline = Date.now() + delay;
     a.due = performance.now() + delay;
     if (!delay) return upload(a);
-    emit('grace');
+    emit('grace', {seconds:delay / 1000});
     a.timer = setTimeout(function () { upload(a); }, delay);
   }
   function outside(e, box) {
@@ -219,7 +233,10 @@ var voice = (function () {
         r.some(function (x) { return typeof x !== 'number' || !isFinite(x) || x < 0; }) ||
         r[2] < 44 || r[2] > 220 || Math.abs(r[2]-r[3]) > 2 ||
         r[0]+r[2] > innerWidth || r[1]+r[3] > innerHeight) return;
-    armed = {keys:keys, group:msg.group === true || keys.length > 1};
+    if (keys.length > 1 && cfg.multi === false) {
+      return emit('error', {clear:true, message:'Mehrfachdurchsagen gesperrt. Bitte nur einen Raum wählen.'});
+    }
+    armed = {keys:keys, group:keys.length > 1};
     button = document.createElement('button');
     button.id = 'wpMic';
     var labels = keys.map(function (k) { return cfg.labels[k]; });
@@ -271,7 +288,7 @@ var voice = (function () {
       if (m.op === 'arm') arm(m);
       else if (m.op === 'cancel') finish();
     };
-    emit('rooms', {rooms:cfg.rooms});
+    announce();
   }
   window.addEventListener('message', bind);
   window.addEventListener('keydown', function (e) { if (e.key === 'Escape') cancel(true); });
@@ -282,6 +299,7 @@ var voice = (function () {
   window.addEventListener('offline', cancel);
   document.addEventListener('visibilitychange', function () { if (document.hidden) cancel(); });
   return function (data) {
+    if (data && data.t === 'intercom') return configure(data);
     if (!data || /^\{"t":"status"/.test(data)) {
       online = false;
       cancel();

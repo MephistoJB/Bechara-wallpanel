@@ -129,3 +129,51 @@ code {font:13px/1.5 ui-monospace,monospace;color:#345355}
 .component-source,.component-report{font:14px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:23rem;overflow:auto;tab-size:2}
 .component-source{width:100%;min-height:18rem}
 .component-report{padding:1rem;background:#788c8512;border-radius:.5rem}
+
+/* Intercom */
+.ic-intro p {margin-top:5px;font-size:15px}
+.ic svg {width:24px;height:24px;stroke:var(--green);stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round;fill:none;flex:none}
+.ic-table.panel {padding:0;overflow:hidden}
+.ic-table>.spread {padding:18px 22px}
+.ic-table th,.ic-table td {text-align:center;min-width:92px}
+.ic-table :is(th,td):nth-child(-n+2) {text-align:left;padding-left:22px}
+.ic-table :is(td,th):last-child {min-width:65px}
+.ic-table tr:last-child td {border-bottom:0}
+.ic-room {display:flex;align-items:center;gap:14px;min-width:195px}
+.ic-dot {display:inline-block;width:9px;height:9px;border-radius:50%;background:#12a372;margin-right:8px}
+.ic-dot.offline {background:var(--red)}
+.ic-room p {padding-left:17px}
+.ic-product {flex:none;width:72px;height:54px;display:grid;place-items:center}
+.ic-product span {display:block;position:relative;width:35px;height:48px;border-radius:45% / 12%;box-shadow:0 3px 4px #0003,inset 0 -3px 2px #111;
+ background:radial-gradient(#0009 .55px,transparent .85px) 0 0/2px 2px,linear-gradient(90deg,#18191b,#48494c 18%,#28292c 51%,#101013 92%,#242529)}
+.ic-product span::before {content:'';position:absolute;inset:0 0 auto;height:13%;border-radius:50%;background:linear-gradient(140deg,#65666a,#252628);box-shadow:inset 0 -1px #9995}
+.ic-product span::after {content:'SONOS';position:absolute;inset:24% 0 auto;color:#e5e5e5;text-align:center;font:600 3px sans-serif;letter-spacing:.5px}
+.ic-product .one {border-radius:8px;width:39px;height:45px;border-block:4px solid #222}
+.ic-product .bar {width:72px;height:14px;border-radius:3px;transform:skewY(-7deg);border-bottom:2px solid #575758}
+.ic-product .roam {width:23px;border-radius:6px;border-block:3px solid #222}
+.ic-product .roam::after {writing-mode:vertical-rl;left:8px;top:15%}
+.ic .ic-test {padding:8px;display:inline-grid;place-items:center}
+.ic-test svg {width:20px;height:20px}
+.ic input.ic-switch {appearance:none;-webkit-appearance:none;display:inline-block;vertical-align:middle;border:0;background:#b8c5c3;width:44px;height:25px;border-radius:16px;padding:3px;cursor:pointer}
+.ic input.ic-switch:checked {background:var(--green)}
+.ic-switch::before {content:'';display:block;width:19px;height:19px;border-radius:50%;background:white;box-shadow:0 1px 3px #0003}
+.ic-switch:checked::before {transform:translateX(19px)}
+.ic-level {display:flex;align-items:center;gap:12px;width:clamp(185px,21vw,360px);max-width:100%}
+.ic-level output {min-width:46px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.ic-slider {appearance:none;-webkit-appearance:none;cursor:pointer;margin:0;padding:0;width:100%;border:0;background:linear-gradient(to right,var(--green) var(--fill),var(--line) var(--fill)) center/100% 5px no-repeat}
+.ic-slider::-webkit-slider-thumb {-webkit-appearance:none;background:var(--green);width:16px;height:16px;border-radius:50%}
+.ic-slider::-moz-range-thumb {background:var(--green);width:16px;height:16px;border:0;border-radius:50%}
+.ic-slider:disabled,.ic-wave.inactive {opacity:.4}
+.ic-options {grid-template-columns:repeat(auto-fit,minmax(min(445px,100%),1fr));align-items:stretch}
+.ic-options .panel>.spread:last-child {margin-top:auto;border-top:1px solid var(--line);padding-top:16px}
+.ic .panel>.spread>.row {flex:1;flex-wrap:nowrap}
+.ic .panel>.muted {font-size:14px}
+.ic-wave {display:flex;align-items:center;justify-content:center;gap:4px}
+.ic-wave i {width:3px;border-radius:3px;background:var(--green)}
+@media(max-width:850px) {
+  .ic-table :is(table,tbody,tr) {display:block}
+  .ic-table thead {display:none}
+  .ic-table tr {border-top:1px solid var(--line);padding:10px 16px}
+  .ic-table tr td:nth-child(n) {display:flex;padding:5px 0;align-items:center;justify-content:space-between;gap:8px;max-width:none;text-align:left;border:0;flex-wrap:wrap}
+  .ic-table td:not(:first-child)::before {content:attr(data-label);font-size:14px;color:var(--muted)}
+}

@@ -54,6 +54,7 @@ def shell(
     rooms=None,
     labels=None,
     epoch=None,
+    voice_config=None,
 ):
     alarm = origin.startswith("https://") and any(
         row.get("control") and row.get("alarm")
@@ -73,17 +74,22 @@ def shell(
         )
         tag = hashlib.sha256(repr(identity).encode()).hexdigest()
         scope = f' data-store="{tag}"'
+    if voice_config is not None:
+        rooms = voice_config["rooms"]
+        labels = voice_config["labels"]
+        epoch = voice_config["epoch"]
     mic = bool(
         control
         and user
-        and rooms
-        and labels
+        and (voice_config is not None or (rooms and labels))
         and epoch
         and origin.startswith("https://")
     )
     if mic:
         script = INTERCOM_JS + script
         cfg = {"rooms": rooms, "labels": {k: labels[k] for k in rooms}, "epoch": epoch}
+        if voice_config is not None:
+            cfg.update(multi=voice_config["multi"], delay=voice_config["delay"])
         scope += f' data-intercom="{html.escape(json.dumps(cfg))}"'
     path = FRAME.format(key=doc["manifest"]["id"], tag=binding(sid, doc, "frame"))
     proof = binding(sid, doc, "socket")
