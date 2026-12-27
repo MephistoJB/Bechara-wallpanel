@@ -132,14 +132,24 @@ var voice = (function () {
     display(a);
     a.timer = setTimeout(function () { tick(a); }, (a.seconds + 1) * 1000 - elapsed);
   }
+  // Permission dialogs can take focus and cancel the original pointer.
+  // Never retain audio or turn this gesture into a recording on return.
+  function permissionReady() {
+    if (!active || !active.permission || !active.approved) return;
+    if (!online || document.hidden || navigator.onLine === false) return cancel();
+    if (!document.hasFocus()) return;
+    granted = true;
+    finish('ready');
+  }
   function record(a, stream) {
     if (active !== a) return stop(stream);
+    if (a.permission) {
+      stop(stream);
+      a.approved = true;
+      return permissionReady();
+    }
     a.stream = stream;
     if (!permitted()) return cancel();
-    if (a.permission) {
-      granted = true;
-      return finish('ready');
-    }
     if (a.id === null) return finish('cancel');
     var track = stream.getAudioTracks()[0];
     if (!track || track.muted || track.readyState !== 'live') return fail('Mikrofon nicht bereit');
@@ -240,7 +250,9 @@ var voice = (function () {
     };
     button.onpointerup = function (e) { release(e,e.pointerId); };
     button.onpointercancel = button.onlostpointercapture = function (e) {
-      if (active && active.id === e.pointerId) finish('cancel');
+      if (!active || active.id !== e.pointerId) return;
+      if (active.permission) active.id = null;
+      else finish('cancel');
     };
     button.onkeydown = function (e) {
       if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) press(e,e.key);
@@ -263,7 +275,10 @@ var voice = (function () {
   }
   window.addEventListener('message', bind);
   window.addEventListener('keydown', function (e) { if (e.key === 'Escape') cancel(true); });
-  window.addEventListener('blur', function () { if (!document.hasFocus()) cancel(); });
+  window.addEventListener('focus', permissionReady);
+  window.addEventListener('blur', function () {
+    if (!document.hasFocus() && !(active && active.permission && !document.hidden)) cancel();
+  });
   window.addEventListener('offline', cancel);
   document.addEventListener('visibilitychange', function () { if (document.hidden) cancel(); });
   return function (data) {

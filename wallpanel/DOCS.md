@@ -79,3 +79,8 @@ Die isolierte Anzeige wählt Ziele. Nur der vertrauenswürdige HTTPS-Host darf n
 2. Unter `intercom_rooms` jedes Ziel an Dashboard, Benutzer, Raum, Player und Abrufadresse binden. Leserecht und Attribut `group_members` im Manifest prüfen. Gruppen und Zielgeräte vor jedem Test kontrollieren.
 3. Standardtests gelten ab App-Start höchstens 15 Minuten. Für einen längeren Einzeltest darf genau ein Eintrag in `intercom_rooms` stehen. Dort `extended_trial: true`, `verified: false`, höchstens 10 % Lautstärke und `test_until` als Unix-Zeit in Sekunden setzen (maximal 14 Stunden im Voraus). Die App neu starten und das Dashboard neu laden. Der Endzeitpunkt bleibt auch bei Neustarts fest. Nach Ablauf verweigert der Server weitere Durchsagen, selbst bei noch sichtbarer Taste. Die separate Mikrofonberechtigung des Browsers bleibt davon unberührt.
 4. Nur mit ausdrücklicher Freigabe ein einzelnes Ziel vor Ort mit niedriger Lautstärke und befristetem `test_until` prüfen. `verified` erst nach erfolgreicher Abnahme aktivieren. Keine Aufnahmen oder privaten Zuordnungen in den Projektdateien speichern.
+
+
+### Durchsagen ab 3.0.3
+
+Der erste Druck nach Neuladen prüft nur das Mikrofon. Nach der Freigabe erneut gedrückt halten. Ein echter Fokusverlust während der Aufnahme verwirft diese weiterhin. Der Server hebt leise Passagen um bis zu rund 8 dB an und begrenzt Spitzen. Die Lautstärke der Durchsage ist pro Ziel einstellbar. Für mehrere freigegebene Ziele werden getrennte Aufträge parallel versendet. Es gibt keine Änderung der Lautsprechergruppen und keine Garantie für synchrone Wiedergabe. Bei bestätigter Sonos-Übergabe bleibt das Ziel für die Dauer der Aufnahme plus eine Sekunde reserviert, sonst vorsichtshalber bis zum Ende der 32 Sekunden Abruffrist.

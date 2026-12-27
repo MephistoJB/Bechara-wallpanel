@@ -153,7 +153,11 @@ async def convert(data):
         "-filter_threads",
         "1",
         "-af",
-        "asetpts=N/SR/TB",
+        # Gain below the speech threshold, compression above it and a
+        # look-ahead peak ceiling. Keep the original duration and mono layout.
+        "asetpts=N/SR/TB,highpass=f=85,"
+        "acompressor=threshold=0.16:ratio=4:attack=5:release=180:makeup=2.5,"
+        "alimiter=limit=0.89:attack=5:release=60:level=false:latency=true",
         "-t",
         "20.1",
         "-f",
@@ -383,7 +387,7 @@ class Intercom:
         if room.entity in self.busy:
             return "busy"
         self.busy.add(room.entity)
-        sent = False
+        sent = handed = False
         try:
             api = self.server.auth.ha + "/api/"
             http = self.server.http
@@ -423,6 +427,7 @@ class Intercom:
                     self.clips.pop(token, None)
                     return "failed" if 400 <= res.status < 500 else "unclear"
             await asyncio.wait_for(clip.fetched.wait(), FETCH_WAIT)
+            handed = True
             return "handed"
         except (
             TimeoutError,
@@ -436,10 +441,11 @@ class Intercom:
             return "unclear" if sent else "failed"
         finally:
             if sent:
-                self.later(
-                    max(0, clip.expires - time.monotonic()),
-                    self.busy.discard,
-                    room.entity,
-                )
+                remaining = max(0, clip.expires - time.monotonic())
+                if handed and room.platform != "apple_tv":
+                    # Mono PCM16 from encode_wave. Round up by including the
+                    # header, and allow one second for speaker buffering.
+                    remaining = min(remaining, 1 + len(audio) / (2 * RATE))
+                self.later(remaining, self.busy.discard, room.entity)
             else:
                 self.busy.discard(room.entity)

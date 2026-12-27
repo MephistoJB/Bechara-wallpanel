@@ -1,3 +1,9 @@
+# 3.0.3
+
+- Leise Sprache wird beim Umwandeln angehoben, laute Spitzen werden begrenzt.
+- Kurze Fokuswechsel beim Mikrofon-Dialog erfordern keine erneute Freigabeprüfung. Die Aufnahme benötigt weiterhin einen eigenen Tastendruck.
+- Bei bestätigter Sonos-Übergabe richtet sich die Sperrzeit nach der Länge der Durchsage.
+
 # 3.0.2
 
 - Optionaler, zeitlich begrenzter Intercom-Einzeltest mit höchstens 10 % Lautstärke. Die normale Testfrist bleibt unverändert.
