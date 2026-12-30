@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from aiohttp import ClientError, web
 
-from .auth import digest
+from .auth import digest, rpc
 from .isolation import binding
 
 MAX_UPLOAD = 1024 * 1024
@@ -199,12 +199,36 @@ def encode_wave(pcm):
     return output.getvalue()
 
 
-def isolated(room, state):
+async def output_confirmed(api, entity):
+    """Only an explicit single output matching the AirPlay receiver qualifies."""
+    try:
+        async with asyncio.timeout(2):
+            data = await api("wallpanel_airplay_probe/inspect", entity_id=entity)
+        return (
+            isinstance(data, dict)
+            and data.get("status") == "single"
+            and type(data.get("count")) is int
+            and data["count"] == 1
+            and data.get("airplay_id_available") is True
+            and data.get("airplay_match") is True
+        )
+    except (TimeoutError, ClientError, OSError, web.HTTPException, ValueError):
+        return False
+
+
+def isolated(room, state, *, confirmed=False):
     attrs = state.get("attributes", {})
     if not (
         state.get("entity_id") == room.entity
         and state.get("state") in ("idle", "playing", "paused", "on", "buffering")
-        and attrs.get("group_members") == [room.entity]
+        and (
+            attrs.get("group_members") == [room.entity]
+            or (
+                room.platform == "apple_tv"
+                and confirmed
+                and attrs.get("group_members") is None
+            )
+        )
         and attrs.get("supported_features", 0) & PLAY_MEDIA
         and not attrs.get("is_volume_muted")
     ):
@@ -220,7 +244,7 @@ def isolated(room, state):
         level = attrs.get("volume_level")
         return (
             state["state"] in ("idle", "on")
-            and isinstance(level, (int, float))
+            and type(level) in (int, float)
             and 0 < level <= room.volume / 100
         )
     return bool(attrs["supported_features"] & MEDIA_ANNOUNCE)
@@ -405,6 +429,15 @@ class Intercom:
         finally:
             self.active.discard(sid)
 
+    async def confirm_output(self, room):
+        async with asyncio.timeout(3):
+            async with rpc(
+                self.server.http,
+                "ws://supervisor/core/websocket",
+                self.server.supervisor,
+            ) as query:
+                return await output_confirmed(query, room.entity)
+
     async def send(self, room, audio, session, allowed):
         if room.entity in self.busy:
             return "busy"
@@ -423,7 +456,15 @@ class Intercom:
                 allow_redirects=False,
                 timeout=2,
             ) as res:
-                if res.status != 200 or not isolated(room, await res.json()):
+                if res.status != 200:
+                    return "unavailable"
+                state = await res.json()
+                confirmed = False
+                if room.platform == "apple_tv":
+                    confirmed = await self.confirm_output(room)
+                    if not confirmed:
+                        return "unavailable"
+                if not isolated(room, state, confirmed=confirmed):
                     return "unavailable"
             if not await allowed(room):
                 return "failed"

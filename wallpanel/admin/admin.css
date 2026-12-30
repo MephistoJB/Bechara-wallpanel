@@ -177,3 +177,6 @@ code {font:13px/1.5 ui-monospace,monospace;color:#345355}
   .ic-table tr td:nth-child(n) {display:flex;padding:5px 0;align-items:center;justify-content:space-between;gap:8px;max-width:none;text-align:left;border:0;flex-wrap:wrap}
   .ic-table td:not(:first-child)::before {content:attr(data-label);font-size:14px;color:var(--muted)}
 }
+.ic-product .pod {width:44px;height:40px;border-radius:48% 48% 45% 45%}
+.ic-product .pod::before {inset:0 20% auto;height:19%}
+.ic-product .pod::after {content:none}

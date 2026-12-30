@@ -1,3 +1,8 @@
+# 3.0.5
+
+- Bestätigte AirPlay-Empfänger lassen sich pro Dashboard einschränken. Der Prozentwert ist eine Obergrenze für die aktuelle Lautstärke.
+- Vor jeder AirPlay-Übergabe muss der Server genau eine zum Empfänger passende Ausgabe bestätigen. Bei fehlender Diagnose, Gruppierung oder pausierter Wiedergabe bleibt die Ausgabe gesperrt.
+
 # 3.0.4
 
 - Intercom im geschützten Verwaltungsbereich mit Freigaben pro Dashboard, Lautstärke, Mehrfachauswahl und Abbruchfrist.

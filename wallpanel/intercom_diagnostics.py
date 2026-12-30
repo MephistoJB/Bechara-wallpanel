@@ -9,6 +9,11 @@ from . import intercom
 
 def _model(room, device):
     if room.platform == "apple_tv":
+        model = str(device.get("model") or "").lower()
+        if model in ("homepod mini", "audioaccessory5,1"):
+            return "HomePod mini"
+        if model.startswith("homepod"):
+            return "HomePod"
         return "Apple TV"
     fallback = "Sonos Playbar" if room.platform == "playbar" else "Sonos"
     model = device.get("model")
@@ -21,27 +26,32 @@ def _model(room, device):
     return f"Sonos {name}" if name else fallback
 
 
-def _status(room, state):
+def _status(room, state, confirmed=False):
     attrs = state.get("attributes")
     if state.get("state") in (None, "unavailable", "unknown"):
         return False, "Gerät nicht erreichbar oder Zustand unbekannt"
     if state.get("state") in ("off", "standby"):
         return False, "Gerät ausgeschaltet oder im Standby"
-    if not isinstance(attrs, dict) or not attrs.get("group_members"):
+    if room.platform == "apple_tv" and not confirmed:
+        return False, "AirPlay-Ausgabe nicht bestätigt"
+    if not isinstance(attrs, dict):
         return False, "Gruppenstatus unbekannt"
-    if attrs["group_members"] != [room.entity]:
+    group = attrs.get("group_members")
+    if group == [] or (group is None and room.platform != "apple_tv"):
+        return False, "Gruppenstatus unbekannt"
+    if group is not None and group != [room.entity]:
         return False, "Gruppiert – nur einzelne Lautsprecher sind zulässig"
     if attrs.get("is_volume_muted"):
         return False, "Lautsprecher stummgeschaltet"
     features = attrs.get("supported_features")
     if type(features) is not int or features < 0 or not features & intercom.PLAY_MEDIA:
         return False, "Medienwiedergabe nicht bestätigt"
-    if intercom.isolated(room, state):
+    if intercom.isolated(room, state, confirmed=confirmed):
         return True, "Erreichbar und nicht gruppiert"
     if room.platform != "apple_tv" and not features & intercom.MEDIA_ANNOUNCE:
         return False, "Durchsagefunktion nicht bestätigt"
     if room.platform == "apple_tv" and state["state"] not in ("idle", "on"):
-        return False, "Apple TV nicht im Ruhezustand"
+        return False, "AirPlay-Gerät nicht im Ruhezustand"
     if not room.verified or room.platform == "apple_tv":
         return False, "Lautstärke unbekannt oder außerhalb des erlaubten Bereichs"
     return False, "Gerätezustand für Durchsagen ungeeignet"
@@ -69,8 +79,18 @@ async def inspect_rooms(api, targets):
         if row.get("entity_id") in wanted
     }
     result = {}
+    confirmations = {}
     for room in targets:
-        available, reason = _status(room, states.get(room.entity, {}))
+        state = states.get(room.entity, {})
+        if (
+            room.platform == "apple_tv"
+            and isinstance(state.get("attributes"), dict)
+            and room.entity not in confirmations
+        ):
+            confirmations[room.entity] = await intercom.output_confirmed(
+                api, room.entity
+            )
+        available, reason = _status(room, state, confirmations.get(room.entity, False))
         device = devices.get(registry.get(room.entity), {})
         # For shared destinations prefer the stricter result over a false green.
         if room.entity not in result or not available:

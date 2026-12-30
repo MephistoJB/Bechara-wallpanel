@@ -39,7 +39,7 @@ class Management:
         self.base = [
             r
             for r in self.original
-            if r.verified and r.platform in ("sonos", "playbar")
+            if r.verified and r.platform in ("sonos", "playbar", "apple_tv")
         ]
         self.events = deque(maxlen=40)
         self.next_test = 0
@@ -142,6 +142,7 @@ class Management:
                 dict(
                     id=i,
                     label=r.label,
+                    volume_limit=r.platform == "apple_tv",
                     volume=self.selection.get(i, {}).get("volume", r.volume),
                     boards=[],
                     eligible=[],
@@ -179,7 +180,7 @@ class Management:
                 r
                 for r in self.voice.targets
                 if r.verified
-                and r.platform in ("sonos", "playbar")
+                and r.platform in ("sonos", "playbar", "apple_tv")
                 and identifier(r) == i
                 and self.eligible(r)
             ),
@@ -212,7 +213,22 @@ class Management:
             if body["op"] == "test":
                 check(set(body) == {"op", "revision", "id"})
                 return await self.test(body["id"])
-        info = await inspect_rooms(api, self.base)
+
+        selection = self.selection
+        if body is not None:
+            rows = body.get("rooms")
+            check(type(rows) is list)
+            selection = {}
+            for row in rows:
+                check(type(row) is dict and set(row) == {"id", "volume", "boards"})
+                check(type(row["id"]) is str and row["id"] not in selection)
+                check(type(row["volume"]) is int and 1 <= row["volume"] <= 30)
+                selection[row["id"]] = row
+        targets = [
+            replace(r, volume=selection.get(identifier(r), {}).get("volume", r.volume))
+            for r in self.base
+        ]
+        info = await inspect_rooms(api, targets)
         if body is not None:
             if body["revision"] != self.revision:
                 raise web.HTTPConflict()
@@ -221,19 +237,15 @@ class Management:
                 check(type(body[k]) is int and 1 <= body[k] <= limit)
             check(type(body["multi"]) is bool and type(body["gain"]) is bool)
             remaining = {r["id"]: r["eligible"] for r in self.snapshot(info)["rooms"]}
-            check(type(body["rooms"]) is list)
-            for row in body["rooms"]:
-                check(type(row) is dict and set(row) == {"id", "volume", "boards"})
-                check(type(row["id"]) is str and row["id"] in remaining)
-                allowed = remaining.pop(row["id"])
-                check(type(row["volume"]) is int and 1 <= row["volume"] <= 30)
+            check(selection.keys() == remaining.keys())
+            for key, row in selection.items():
+                allowed = remaining[key]
                 ids = row["boards"]
                 check(
                     type(ids) is list
                     and all(i in allowed for i in ids)
                     and len(ids) == len(set(ids))
                 )
-            check(not remaining)
             with self.db:
                 self.db.execute(
                     "INSERT OR REPLACE INTO intercom_policy VALUES(1,?)",

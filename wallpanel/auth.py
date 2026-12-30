@@ -49,10 +49,13 @@ async def rpc(http, url, token):
                 raise web.HTTPUnauthorized()
         seq = 0
 
-        async def call(command):
+        async def call(command, *, entity_id=None):
             nonlocal seq
             seq += 1
-            await ws.send_json({"type": command, "id": seq})
+            message = {"type": command, "id": seq}
+            if entity_id is not None:
+                message["entity_id"] = entity_id
+            await ws.send_json(message)
             msg = await ws.receive_json(timeout=15)
             if msg.get("id") != seq or not msg.get("success"):
                 raise web.HTTPBadGateway()
