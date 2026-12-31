@@ -45,6 +45,7 @@ class Room:
     verified: bool
     test_until: int = 0
     extended_trial: bool = False
+    temporary_volume: bool = False
 
 
 def load(options):
@@ -72,6 +73,8 @@ def load(options):
             and type(r.verified) is bool
             and type(r.test_until) is int
             and type(r.extended_trial) is bool
+            and type(r.temporary_volume) is bool
+            and (not r.temporary_volume or (r.verified and r.platform == "apple_tv"))
             and local(r.receiver)
         ):
             raise ValueError
@@ -103,7 +106,8 @@ def load(options):
                 raise ValueError
             if (
                 other.entity == r.entity
-                and (other.receiver, other.platform) != (r.receiver, r.platform)
+                and (other.receiver, other.platform, other.temporary_volume)
+                != (r.receiver, r.platform, r.temporary_volume)
                 or other.entity != r.entity
                 and other.receiver == r.receiver
                 and (r.platform != "apple_tv" or other.platform != "apple_tv")
@@ -245,7 +249,7 @@ def isolated(room, state, *, confirmed=False):
         return (
             state["state"] in ("idle", "on")
             and type(level) in (int, float)
-            and 0 < level <= room.volume / 100
+            and 0 < level <= (1 if room.temporary_volume else room.volume / 100)
         )
     return bool(attrs["supported_features"] & MEDIA_ANNOUNCE)
 
@@ -257,6 +261,72 @@ class Clip:
     expires: float
     fetched: asyncio.Event
     reads: int = 0
+    fetched_at: float | None = None
+
+
+def airplay_audio(audio):
+    # Both conversion and diagnostics produce canonical mono PCM16 WAV.
+    pcm = bytes(2 * RATE * 800 // 1000) + audio[44:]
+    return encode_wave(pcm), len(pcm) / (2 * RATE)
+
+
+class AirPlayVolume:
+    def __init__(self, app, room, api, headers, state):
+        self.app, self.room, self.api, self.headers = app, room, api, headers
+        self.original = state["attributes"]["volume_level"]
+        self.target = room.volume / 100
+
+    async def set_level(self, level):
+        async with self.app.server.http.post(
+            self.api + "services/media_player/volume_set",
+            json={"entity_id": self.room.entity, "volume_level": level},
+            headers=self.headers,
+            allow_redirects=False,
+            timeout=3,
+        ) as res:
+            if res.status != 200:
+                raise ValueError
+
+    async def ready(self, level, seconds):
+        # Only while a transfer is active. Never change groups or interrupt media.
+        async with asyncio.timeout(seconds):
+            while True:
+                async with self.app.server.http.get(
+                    self.api + "states/" + self.room.entity,
+                    headers=self.headers,
+                    allow_redirects=False,
+                    timeout=2,
+                ) as res:
+                    if res.status != 200:
+                        return False
+                    state = await res.json()
+                current = state.get("attributes", {}).get("volume_level")
+                if current == level and isolated(self.room, state, confirmed=True):
+                    return await self.app.confirm_output(self.room)
+                if current not in (self.original, self.target):
+                    return False
+                await asyncio.sleep(0.4)
+
+    async def restore(self, clip, duration):
+        if clip is not None:
+            # Even a timed-out service may have started playback. Keep the
+            # original level untouched until the last possible fetch is past.
+            if clip.fetched_at is None:
+                try:
+                    await asyncio.wait_for(
+                        clip.fetched.wait(), max(0, clip.expires - time.monotonic())
+                    )
+                except TimeoutError:
+                    pass
+            if clip.fetched_at is not None:
+                await asyncio.sleep(
+                    max(0, clip.fetched_at + duration + 2 - time.monotonic())
+                )
+            clip.expires = time.monotonic()
+        if not await self.ready(self.target, 9):
+            return False
+        await self.set_level(self.original)
+        return await self.ready(self.original, 5)
 
 
 class Intercom:
@@ -345,6 +415,8 @@ class Intercom:
             data = data[start:end]
         if request.method == "GET":
             clip.reads += 1
+            if clip.fetched_at is None:
+                clip.fetched_at = time.monotonic()
             clip.fetched.set()
         return web.Response(
             body=data, status=status, headers=headers, content_type="audio/wav"
@@ -443,6 +515,10 @@ class Intercom:
             return "busy"
         self.busy.add(room.entity)
         sent = handed = False
+        volume = None
+        pod = room.platform == "apple_tv"
+        duration = 0
+        clip = None
         try:
             if session is None:
                 api, token = "http://supervisor/core/api/", self.server.supervisor
@@ -468,6 +544,18 @@ class Intercom:
                     return "unavailable"
             if not await allowed(room):
                 return "failed"
+            if pod:
+                audio, duration = airplay_audio(audio)
+                if (
+                    room.temporary_volume
+                    and state["attributes"]["volume_level"] != room.volume / 100
+                ):
+                    volume = AirPlayVolume(self, room, api, headers, state)
+                    await volume.set_level(volume.target)
+                    if not await volume.ready(volume.target, 5) or not await allowed(
+                        room
+                    ):
+                        return "failed"
             token = secrets.token_urlsafe(24)
             clip = Clip(
                 audio, room.receiver, time.monotonic() + CLIP_TTL, asyncio.Event()
@@ -487,14 +575,15 @@ class Intercom:
                 json=payload,
                 headers=headers,
                 allow_redirects=False,
-                timeout=5,
+                timeout=duration + 18 if pod else 5,
             ) as res:
                 if res.status != 200:
                     self.clips.pop(token, None)
+                    if pod:
+                        clip.expires = time.monotonic()
                     return "failed" if 400 <= res.status < 500 else "unclear"
             await asyncio.wait_for(clip.fetched.wait(), FETCH_WAIT)
             handed = True
-            return "handed"
         except (
             TimeoutError,
             ClientError,
@@ -506,8 +595,26 @@ class Intercom:
         ):
             return "unclear" if sent else "failed"
         finally:
+            restored = True
+            try:
+                if volume is not None:
+                    restored = await volume.restore(clip if sent else None, duration)
+            except (
+                TimeoutError,
+                ClientError,
+                OSError,
+                web.HTTPException,
+                ValueError,
+                TypeError,
+                AttributeError,
+            ):
+                restored = False
             if sent:
                 remaining = max(0, clip.expires - time.monotonic())
+                if pod and clip.fetched_at is not None:
+                    remaining = max(
+                        remaining, clip.fetched_at + duration + 2 - time.monotonic()
+                    )
                 if handed and room.platform != "apple_tv":
                     # Mono PCM16 from encode_wave. Round up by including the
                     # header, and allow one second for speaker buffering.
@@ -515,3 +622,4 @@ class Intercom:
                 self.later(remaining, self.busy.discard, room.entity)
             else:
                 self.busy.discard(room.entity)
+        return "handed" if restored else "unclear"

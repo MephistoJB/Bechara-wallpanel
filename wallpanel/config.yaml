@@ -1,7 +1,7 @@
 name: Bechara Wallpanel
 description: Individuelle HTML-Dashboards mit Home-Assistant-Anmeldung und Echtzeitdaten
 slug: bechara_wallpanel
-version: "3.0.5"
+version: "3.0.6"
 url: https://github.com/MephistoJB/Bechara-wallpanel
 arch: [amd64, aarch64]
 startup: application
@@ -49,3 +49,4 @@ schema:
       verified: bool
       test_until: int?
       extended_trial: bool?
+      temporary_volume: bool?

@@ -1025,12 +1025,12 @@ async function intercomSettings() {
     return svg;
   }
   function speaker(room) {
-    const type = room.volume_limit ? 'pod' : /playbar|beam|arc/i.test(room.model) ? 'bar' : /roam/i.test(room.model) ? 'roam' :
+    const type = room.volume_limit || room.temporary_volume ? 'pod' : /playbar|beam|arc/i.test(room.model) ? 'bar' : /roam/i.test(room.model) ? 'roam' :
       /one/i.test(room.model) ? 'one' : 'era';
     const dot = el('span','ic-dot'+(room.available ? '' : ' offline'));
     dot.title = room.available ? 'Erreichbar' : room.reason || 'Nicht erreichbar';
     return el('div','ic-room',el('div','ic-product',el('span',type)),
-      el('div','',el('strong','',dot,room.label),muted(room.model),room.volume_limit ? muted('Lautstärkegrenze · nur im Ruhezustand') : null,
+      el('div','',el('strong','',dot,room.label),muted(room.model),room.temporary_volume ? muted('Temporär · nur im Ruhezustand') : room.volume_limit ? muted('Lautstärkegrenze · nur im Ruhezustand') : null,
         room.available ? null : el('small','danger',dot.title)));
   }
   function permit(room,board) {
@@ -1059,7 +1059,7 @@ async function intercomSettings() {
     for (const line of list.querySelectorAll('tbody tr')) {
       Array.from(line.cells).forEach((cell,i) => cell.dataset.label = heads[i]);
     }
-    return el('section','panel ic-table',spread(title(data.rooms.some(r=>r.volume_limit)?'Lautsprecher':'Sonos-Lautsprecher'),
+    return el('section','panel ic-table',spread(title(data.rooms.some(r=>r.volume_limit || r.temporary_volume)?'Lautsprecher':'Sonos-Lautsprecher'),
       badge(count+' erreichbar',count ? 'good' : 'warn')),list);
   }
   function multiple() {

@@ -142,7 +142,8 @@ class Management:
                 dict(
                     id=i,
                     label=r.label,
-                    volume_limit=r.platform == "apple_tv",
+                    volume_limit=r.platform == "apple_tv" and not r.temporary_volume,
+                    temporary_volume=r.temporary_volume,
                     volume=self.selection.get(i, {}).get("volume", r.volume),
                     boards=[],
                     eligible=[],

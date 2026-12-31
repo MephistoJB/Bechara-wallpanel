@@ -1,3 +1,8 @@
+# 3.0.6
+
+- AirPlay erhält 800 ms Stille vor der Sprache und ein Zeitlimit abhängig von der Audiodauer.
+- Optional temporäre Durchsagelautstärke für verifizierte Einzelgeräte mit kontrollierter Rückstellung. Bestehende Grenzen bleiben ohne Aktivierung erhalten.
+
 # 3.0.5
 
 - Bestätigte AirPlay-Empfänger lassen sich pro Dashboard einschränken. Der Prozentwert ist eine Obergrenze für die aktuelle Lautstärke.

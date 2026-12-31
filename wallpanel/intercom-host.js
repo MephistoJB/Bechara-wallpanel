@@ -72,7 +72,7 @@ var voice = (function () {
         id += ('0' + v.toString(16)).slice(-2);
       });
       req.open('POST', 'intercom');
-      req.timeout = 20000;
+      req.timeout = 100000;
       req.setRequestHeader('Content-Type', mime);
       req.setRequestHeader('X-Wallpanel-View', frame.getAttribute('data-proof'));
       req.setRequestHeader('X-Intercom-Id', id);
