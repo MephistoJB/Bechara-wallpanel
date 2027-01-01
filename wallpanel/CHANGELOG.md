@@ -1,3 +1,8 @@
+# 3.0.7
+
+- Nach längerer Pause und bei Netzrückkehr erneuert der Host die Verbindung. Hängende Verbindungsversuche erhalten ein Zeitlimit.
+- Bis zum erneuten Datenempfang kennzeichnet ein Hinweis möglicherweise veraltete Werte. Befehle werden währenddessen gesperrt.
+
 # 3.0.6
 
 - AirPlay erhält 800 ms Stille vor der Sprache und ein Zeitlimit abhängig von der Audiodauer.

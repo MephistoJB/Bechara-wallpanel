@@ -25,9 +25,10 @@ HOST = """<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wallpanel</title><link rel="icon" href="data:,">
 <style>body{margin:0;background:#111}iframe{position:fixed;width:100%%;height:100%%;border:0}
-button{position:fixed;top:8px;right:8px;min-height:44px}</style></head>
+button{position:fixed;top:8px;right:8px;min-height:44px}#stale{position:fixed;top:0;left:0;right:0;padding:6px;text-align:center;background:#242220;color:#ffdea2;font:16px sans-serif;pointer-events:none}</style></head>
 <body><iframe id="panel" title="Dashboard" sandbox="allow-scripts" referrerpolicy="no-referrer"
 data-frame="%s" data-proof="%s"%s></iframe>
+<div hidden role="status" id="stale">Daten möglicherweise veraltet · Verbindung wird hergestellt</div>
 <button hidden id="refresh">Dashboard neu laden</button>
 %s<script>%s</script></body></html>"""
 REPORT = """<a href="report?panel=1" style="position:fixed;right:8px;bottom:8px;
